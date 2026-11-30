@@ -85,9 +85,9 @@ export const PORCH_OUT = 0.65;
  *  with the main roof's south tile edge (z −0.68 = 0.11 − PORCH_EAVE − 0.08, owner's choice: one straight eave line);
  *  the tiles go 80 beyond the slab. */
 export const PORCH_EAVE = 0.11 + 0.68 - 0.08;
-/** Porch floor depth from the living-room wall face (x 1.0): 1.0 m (owner's choice); the steps start at its edge and
- *  the columns stand on the stair cheek walls beyond it. */
-export const PORCH_FLOOR = 1.0;
+/** Porch floor depth from the living-room wall face (x 1.0): 1.53 m (owner: a bit wider, feng shui — Tể tướng on the
+ *  52.2 ruler, Quan on the 42.9 ruler); the steps start at its edge and the columns stand on the stair cheek walls beyond it. */
+export const PORCH_FLOOR = 1.53;
 /** The porch's north column line (owner's choice): on the ancestor room's middle-wall beam (z 5.06, the 220 column
  *  flush with the wall's porch face 4.95), so the porch beam runs straight on into the living-room column (1.1, 5). */
 export const PORCH_NZ = 5.06;
@@ -154,7 +154,7 @@ export interface RoomDim {
 // Figures as printed on the floor plan (14 m x 9 m, facade = z 0). Hành lang has no area on the
 // plan, so it is computed from the model.
 export const ROOM_DIMS: RoomDim[] = [
-  { room: 'Sảnh', title: 'Hiên', rect: [1.0 - PORCH_FLOOR, 0, 1.0, 4.95], w: '1.00', d: '4.95', area: '4.95' },
+  { room: 'Sảnh', title: 'Hiên', rect: [1.0 - PORCH_FLOOR, 0, 1.0, 4.95], w: '1.53', d: '4.95', area: '7.57' },
   { room: 'Phòng khách', title: 'Phòng khách', rect: [1.2, 0.2, 5.95, 4.95], w: '4.8', d: '4.75', area: '22.80' },
   { room: 'Bếp + ăn', title: 'Bếp + ăn', rect: [5.95, 0.2, 9.95, 4.95], w: '3.95', d: '4.75', area: '18.76' },
   { room: 'Phòng ngủ 3', title: 'P. ngủ 3', rect: [10.05, 0.2, 13.8, 3.95], w: '3.75', d: '3.75', area: '14.06' },
