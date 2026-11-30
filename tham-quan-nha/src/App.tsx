@@ -9,6 +9,8 @@ import { dbConfigured, deleteLayout, loadLayout, postChat, saveLayout } from './
 import { Chat } from './components/Chat';
 import { describeChanges, logText } from './engine/changes';
 
+/** Code asked before "Xuất PDF" (owner's request). */
+const PDF_CODE = '260498';
 const NAME_KEY = 'tqn-name';
 const readName = () => { try { return localStorage.getItem(NAME_KEY) ?? ''; } catch { return ''; } };
 
@@ -100,8 +102,13 @@ export default function App() {
   // "Xuất PDF": the whole design as A3 drawing sheets (loaded on demand)
   const [pdfBusy, setPdfBusy] = useState(false);
   const exportPdf = async (x: Game) => {
-    if (pdfBusy) return; setPdfBusy(true);
+    if (pdfBusy) return;
     const say = (text: string) => setToast({ text, id: Date.now() });
+    // owner's request: the export asks for a code first (a simple gate in the page, not real security)
+    const code = window.prompt('Nhập mã để xuất file PDF:');
+    if (code === null) return;
+    if (code.trim() !== PDF_CODE) { say('Sai mã — không xuất PDF'); return; }
+    setPdfBusy(true);
     try { const { exportDesignPdf } = await import('./engine/exportPdf'); await exportDesignPdf(x, say); say('Đã xuất file PDF hồ sơ thiết kế'); }
     catch (e) { say('Không xuất được PDF: ' + (e as Error).message); }
     finally { setPdfBusy(false); }
