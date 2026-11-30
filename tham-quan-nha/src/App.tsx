@@ -11,6 +11,8 @@ import { describeChanges, logText } from './engine/changes';
 
 /** Code asked before "Xuất PDF" (owner's request). */
 const PDF_CODE = '260498';
+/** Code asked before saving the layout to the database or resetting it to the default (owner's request; a simple gate, not real security). */
+const SAVE_CODE = '260498';
 const NAME_KEY = 'tqn-name';
 const readName = () => { try { return localStorage.getItem(NAME_KEY) ?? ''; } catch { return ''; } };
 
@@ -76,6 +78,9 @@ export default function App() {
   const click = (fn: (g: Game) => void) => (e: React.MouseEvent<HTMLButtonElement>) => { const x = g(); if (x) fn(x); e.currentTarget.blur(); };
 
   const save = async () => {
+    const code = window.prompt('Nhập mã để lưu thiết kế:');
+    if (code === null) return;
+    if (code.trim() !== SAVE_CODE) { setStatus({ kind: 'error', text: 'Sai mã — chưa lưu.' }); return; }
     setStatus({ kind: 'busy', text: 'Đang lưu…' });
     try {
       const prev = JSON.parse(savedKey) as Layout;
@@ -87,6 +92,9 @@ export default function App() {
   };
   const revert = () => { applyLayout(JSON.parse(savedKey) as Layout); setStatus({ kind: 'idle', text: '' }); };
   const reset = async () => {
+    const code = window.prompt('Nhập mã để quay về thiết kế mặc định:');
+    if (code === null) return;
+    if (code.trim() !== SAVE_CODE) { setStatus({ kind: 'error', text: 'Sai mã — chưa quay về mặc định.' }); return; }
     const prev = JSON.parse(savedKey) as Layout;
     applyLayout(emptyLayout());
     if (!dbConfigured) { setSavedKey(JSON.stringify(emptyLayout())); return; }
