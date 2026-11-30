@@ -2,9 +2,10 @@
 // All helpers take PLAN coordinates in meters (house spans x 0..14, z 0..9);
 // they subtract (7, 4.5) so the house is centered on the world origin.
 import * as THREE from 'three';
+import { RAFT, RAFT_RECTS, raftLayout } from './raft';
 import { BED_LIGHTS, ELEC, OUT_EAVE, OUT_PORCH, OUT_WASH, bedLamp } from './electrical';
 import { PIPES, PIPE_STYLE, ROOF_DRAIN, RAIN_PITS, SHAFT, FLOOR_DRAINS, SEPTIC, MANHOLES, VALVES, TAPS, TANK, SOLAR } from './plumbing';
-import { LIGHT_SPACING, MAIN_SIDE, MAIN_TRANSOM, PlanMap, ROOM_DIMS, THO_SCREEN, THO_X, GROUND, PORCH_OUT, PORCH_NZ, PORCH_COL, PORCH_FLOOR, PORCH_EAVE, RISERS, RISE, emptyLayout, type Layout, WALL_H, PORCH_DROP } from './layout';
+import { LIGHT_SPACING, MAIN_SIDE, MAIN_TRANSOM, PlanMap, ROOM_DIMS, THO_SCREEN, THO_X, GROUND, PORCH_OUT, PORCH_NZ, PORCH_SZ, PORCH_COL, PORCH_FLOOR, PORCH_EAVE, PORCH_FRONT, RISERS, RISE, emptyLayout, type Layout, WALL_H, PORCH_DROP } from './layout';
 
 export type Dir = '+x' | '-x' | '+z' | '-z';
 /** Axis-aligned box in WORLD coordinates. */
@@ -62,6 +63,8 @@ export interface House {
   roofFrame: RoofFrame;
   structure: { group: THREE.Group; columns: number; footings: number; groundBeam: number; tieBeam: number;
     /** Column centres and tie-beam centre lines in EDITED plan coords (for the labelled C / D plan in the PDF). */
+    /** the foundation groups inside `group`: raft on bamboo piles (shown) and the old pad footings */
+    raft: THREE.Group; pad: THREE.Group; raftPiles: number;
     cols: { x: number; z: number; porch: boolean; /** footing type MĐ1…MĐ4 and size (m); '' / 0 on the porch */ foot: string; B: number; /** C1 / C2 / C3 */ ct: string; trib: number }[]; beams: { x0: number; z0: number; x1: number; z1: number; porch: boolean }[] };
   /** Wall boxes [x0, z0, x1, z1] in DEFAULT plan coords (map them with mx / mz), for drawn floor plans. */
   walls: number[][];
@@ -227,7 +230,7 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
   const site1=scene.children.length,siteF1=floors.length,siteS1=solids.length; // the site: not mirrored
   box(0,0,14,9,GROUND,0,M(0xcfc9be));box(THO_X,4.95,0,9,GROUND,0,M(0xcfc9be)); // + the ancestor room's front strip
   const PO=PORCH_OUT; // porch pushed out (deeper porch)
-  box(1.0-PORCH_FLOOR,0,0,4.95,GROUND,0,M(0xe2ddd4));box(1.0-PORCH_FLOOR,4.95,-0.4,5.45,GROUND,0,M(0xe2ddd4)); // under the north column
+  box(1.0-PORCH_FLOOR,0,0,4.95,GROUND,0,M(0xe2ddd4));// (the porch columns now stand inside the porch footprint)
   // ---- porch front, after the owner's reference photo but in the house colours ('Phào dưới' stone, 'Cột' caps): steps
   // between two stone pedestals (capstones, a white pot with a dracaena on each) in front of the porch columns, marble column bases, and a low
   // stone-kerbed planting bed along the ancestor room's front wall under its window ----
@@ -241,19 +244,38 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
     return new THREE.MeshStandardMaterial({map:t,roughness:0.35,metalness:0.05});};
   const marble=marbleOf(map.color('bottomBand'));
   const capWhite=M(map.color('column')),granite=M(map.color('bottomBand')),nosing=M(new THREE.Color(map.color('bottomBand')).lerp(new THREE.Color(0xffffff),0.25).getHex());
-  // steps (bậc tam cấp): RISERS (5) risers of ≈152 from the yard at −0.76, 300 treads, between the cheek walls (z 0.51..4.66)
-  const S0=0.51,S1=4.66;
+  // owner's reference photo: marble treads veined brown-gold, dark risers; cheek walls / bed kerb in dark grey tiles
+  // with horizontal grooves (ốp gạch sọc ngang)
+  // golden-brown marble with dark and light veins (the owner's photo), for the middle of the steps
+  const goldMarble=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d')!;
+    const gr=g.createLinearGradient(0,0,256,256);gr.addColorStop(0,'#b0916c');gr.addColorStop(0.5,'#9f8061');gr.addColorStop(1,'#b39772');g.fillStyle=gr;g.fillRect(0,0,256,256);
+    for(let i=0;i<1400;i++){const d=(Math.random()-0.5)*40;g.fillStyle=`rgba(${160+d},${128+d},${98+d},.35)`;g.fillRect(Math.random()*256,Math.random()*256,3,2);}
+    g.lineCap='round';
+    for(const [col,n] of [['rgba(78,56,38,.55)',10],['rgba(238,222,196,.45)',6]] as [string,number][])for(let i=0;i<n;i++){g.strokeStyle=col;g.lineWidth=0.6+Math.random()*1.8;g.beginPath();
+      let x=Math.random()*256,y=Math.random()*256;g.moveTo(x,y);for(let k=0;k<7;k++){x+=(Math.random()-0.2)*60;y+=(Math.random()-0.5)*40;g.lineTo(x,y);}g.stroke();}
+    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;
+    return new THREE.MeshStandardMaterial({map:t,roughness:0.3,metalness:0.05});})();
+  const treadMat=goldMarble,riserMat=marbleOf(0x232428),stepLine=M(0x6b5640);
+  const stripeMat=(()=>{const c=document.createElement('canvas');c.width=64;c.height=64;const g=c.getContext('2d')!;g.fillStyle='#43474e';g.fillRect(0,0,64,64);
+    g.fillStyle='#2b2e33';g.fillRect(0,0,64,5);g.fillStyle='rgba(255,255,255,.07)';g.fillRect(0,5,64,2);
+    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(1,6);
+    return new THREE.MeshStandardMaterial({map:t,roughness:0.6});})();
+  void granite;void nosing;void capWhite;void marble;
+  // steps (bậc tam cấp): RISERS (5) risers of ≈152 from the yard at −0.76, 300 treads, between the cheek walls (3450, the cheek walls 800 centred on the columns)
+  const S0=PORCH_SZ+0.4,S1=PORCH_NZ-0.4;   // owner: the cheek walls only 800 wide, centred on the columns (50 past the 700 base each side), the steps fill the rest (3450)
   const SE=1.0-PORCH_FLOOR,SX0=SE-RISERS*0.3; // porch edge, foot of the steps (RISERS treads of 300)
   for(let k=0;k<RISERS;k++){const x=SE-(RISERS-k)*0.3,y0=GROUND+k*RISE,y1=GROUND+(k+1)*RISE;
-    box(x,S0,SE,S1,y0,y1,granite);box(x-0.005,S0,x+0.03,S1,y1-0.02,y1+0.002,nosing,false);}
+    // owner's photo: brown-gold marble treads and risers in the middle, a black marble band 300 at each end
+    box(x,S0+0.3,SE,S1-0.3,y0,y1,treadMat);box(x,S0,SE,S0+0.3,y0,y1,riserMat);box(x,S1-0.3,SE,S1,y0,y1,riserMat);
+    box(x-0.004,S0+0.3,x+0.012,S1-0.3,y1-0.012,y1+0.001,stepLine,false);}
   const leaf2=M(0x5c9a4a);
   // stair cheek walls (bờ tường bậc tam cấp) flanking the steps, centred on the porch column lines, top flush with the
   // porch floor (owner's reference): the porch columns stand on them (each wall runs out past its column base); no pots
-  for(const [z0,z1] of [[0.11-0.4,S0],[S1,PORCH_NZ+0.4]]){
+  for(const [z0,z1] of [[PORCH_SZ-0.4,S0],[S1,PORCH_NZ+0.4]]){
     const cx0=Math.min(SX0-0.05,PORCH_COL-0.45);
-    box(cx0,z0,SE,z1,GROUND,-0.04,marble);box(cx0-0.03,z0-0.03,SE,z1+0.03,-0.04,0,capWhite);}
+    box(cx0,z0,SE,z1,GROUND,-0.02,stripeMat);box(cx0-0.02,z0-0.02,SE,z1+0.02,-0.02,0,riserMat);}
   // planting bed along the ancestor room's front wall (x THO_X), from the right pedestal to the back corner
-  {const bx0=-0.75,bx1=THO_X,bz0=5.49,bz1=8.95,kerb=M(map.color('bottomBand')),kh=GROUND+0.28;
+  {const bx0=-0.75,bx1=THO_X,bz0=5.49,bz1=8.95,kerb=stripeMat,kh=GROUND+0.28;
     box(bx0,bz0,bx0+0.08,bz1,GROUND,kh,kerb);box(bx0,bz0,bx1,bz0+0.08,GROUND,kh,kerb);box(bx0,bz1-0.08,bx1,bz1,GROUND,kh,kerb);
     box(bx0+0.08,bz0+0.08,bx1,bz1-0.08,GROUND,kh-0.05,M(0x5a4532),false);
     const bush=[M(0x2f6b34),M(0x3d7d3a),M(0x4f8f45)];
@@ -374,7 +396,7 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
   // porch beam (PC). Matching half-depth pilasters on the house wall behind them, and quarter-round arches (vòm) under
   // the porch beams at every support. ----
   {const cm=M(map.color('column')),dk=M(new THREE.Color(map.color('column')).lerp(new THREE.Color(0x8a8f96),0.22).getHex());
-    const CX=PORCH_COL,CB=0,ZS=[0.11,PORCH_NZ],WF=1.0,ZW=4.95,sh0=0.85,sh1=PC-0.28;
+    const CX=PORCH_COL,CB=0,ZS=[PORCH_SZ,PORCH_NZ],WF=1.0,ZW=4.95,sh0=0.85,sh1=PC-0.28;
     // layers [y0, y1, width]; a pilaster keeps only the part in front of the wall face (x ≤ WF)
     // off: base raised by the cheek-wall cap for the free columns (the shaft gets shorter, the capital stays at PC)
     const Lof=(off:number)=>L.map(([y0,y1,w]):[number,number,number]=>y1<=sh0?[y0+off,y1+off,w]:y0===sh0?[y0+off,y1,w]:[y0,y1,w]);
@@ -391,18 +413,17 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
           box(ux?cx+a:px-0.004,uz?cz+a:pz-0.004,ux?cx+b:px+0.004,uz?cz+b:pz+0.004,y0,y1,dk,false);};
         strip(0.29,0,0.32,0.27+off,0.56+off);
         for(const u of [-0.135,0,0.135])strip(0.24,u,0.05,sh0+off+0.1,sh1-0.08);}};
-    for(const z of ZS){column(CX,z,false,Infinity,CB);column(WF,z,true,z>ZW?ZW:Infinity);}
+    for(const z of ZS){column(CX,z,false,Infinity,CB);column(WF,z,true,z+0.35>ZW?ZW:Infinity);}   // the north wall pilaster stops at the thờ wall face
     // quarter-round arches under the beams, radius R, at both ends of each beam span
     const R=0.45,fillet=(px:number,pz:number,dx:number,dz:number,w:number)=>{const sh=new THREE.Shape();sh.moveTo(0,0);sh.lineTo(0,-R);sh.absarc(R,-R,R,Math.PI,Math.PI/2,true);sh.lineTo(0,0);
       const g=new THREE.ExtrudeGeometry(sh,{depth:w,bevelEnabled:false,curveSegments:16}),m=new THREE.Mesh(g,cm),a=-Math.atan2(dz,dx);m.rotation.y=a;
       m.position.set(mx(px)-7-Math.sin(a)*w/2,PC,mz(pz)-4.5-Math.cos(a)*w/2);scene.add(m);};
     const cap=0.32;
     fillet(CX,ZS[0]+cap,0,1,0.6);fillet(CX,ZS[1]-cap,0,-1,0.6);                                     // front beam, column to column
-    fillet(CX+cap,ZS[0],1,0,0.6);fillet(WF-0.35,ZS[0],-1,0,0.6);fillet(CX+cap,ZS[1],1,0,0.6);
-    {const a=ZS[1]-0.3;fillet(WF-0.35,(a+ZW)/2,-1,0,ZW-a);}                         // side beams, column to wall pilaster
+    for(const z of ZS){fillet(CX+cap,z,1,0,0.6);const a=Math.max(z-0.3,-1),b=Math.min(z+0.3,ZW);fillet(WF-0.35,(a+b)/2,-1,0,b-a);}   // side beams, column to wall pilaster (north one cut at the thờ wall)
     // phào hiên: moulded edges along the porch beams (a fillet at the soffit line and a band under the eave)
     for(const [y0,y1] of [[PC,PC+0.04],[E3-0.25,E3-0.21]] as [number,number][]){
-      const bw=0.35;box(CX-bw,ZS[0]-bw,CX+bw,ZS[1]+bw,y0,y1,cm,true);box(CX-bw,ZS[0]-bw,1.0,ZS[0]+bw,y0,y1,cm,true);box(CX-bw,ZS[1]-bw,THO_X,ZS[1]+bw,y0,y1,cm,true);box(THO_X,ZS[1]-bw,1.0,ZW,y0,y1,cm,true);}
+      const bw=0.35;box(CX-bw,ZS[0]-bw,CX+bw,ZS[1]+bw,y0,y1,cm,true);box(CX-bw,ZS[0]-bw,1.0,ZS[0]+bw,y0,y1,cm,true);box(CX-bw,ZS[1]-bw,THO_X,ZS[1]+bw,y0,y1,cm,true);box(THO_X,ZS[1]-bw,1.0,Math.min(ZS[1]+bw,ZW),y0,y1,cm,true);}
     // phào mặt tiền on the ancestor-room front (owner's reference): grooved corner pilasters with base and capital, and
     // a frieze between them under the wall cornice
     const F=THO_X,PT=E1-0.93;
@@ -416,9 +437,9 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
   }
   // porch beams: from the column tops up to the soffit, right under the fascia line
   // porch beams (xà) as wide as the column capitals (640), centred on the column lines
-  {const bx=PORCH_COL,bw=0.32;box(bx-bw,0.11-bw,bx+bw,PORCH_NZ+bw,PC,E3-0.12,colMat);box(bx-bw,0.11-bw,1.0,0.11+bw,PC,E3-0.12,colMat);
+  {const bx=PORCH_COL,bw=0.32;box(bx-bw,PORCH_SZ-bw,bx+bw,PORCH_NZ+bw,PC,E3-0.12,colMat);box(bx-bw,PORCH_SZ-bw,1.0,PORCH_SZ+bw,PC,E3-0.12,colMat);
     // north beam on the middle-wall line: full width out to the ancestor room's front, then only the part in the porch (to the wall face 4.95)
-    box(bx-bw,PORCH_NZ-bw,THO_X,PORCH_NZ+bw,PC,E3-0.12,colMat);box(THO_X,PORCH_NZ-bw,1.0,4.95,PC,E3-0.12,colMat);}
+    box(bx-bw,PORCH_NZ-bw,THO_X,PORCH_NZ+bw,PC,E3-0.12,colMat);box(THO_X,PORCH_NZ-bw,1.0,Math.min(PORCH_NZ+bw,4.95),PC,E3-0.12,colMat);}
   // Aluminium windows (like the client's reference photo): dark-grey frame, blue-grey reflective glass, each sash
   // with its own aluminium border, and a fixed transom light across the top of the taller windows.
   const glass=new THREE.MeshStandardMaterial({color:0x6f8fa3,transparent:true,opacity:0.5,roughness:0.05,metalness:0.5});
@@ -720,14 +741,18 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
   const lm=(gr:THREE.Object3D,geo:THREE.BufferGeometry,mat:THREE.Material,x:number,y:number,z=0,rz=0)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.rotation.z=rz;gr.add(m);return m;};
   // ---- door D1 (owner's drawing): walnut (gỗ óc chó) leaves with raised panels and a fan round the handle, glazed
   // side panels and transom (kính an toàn 8.38). mm on the drawing -> leaf-local units (leaf height 2.1 is scaled to h).
-  const wal=new THREE.MeshStandardMaterial({color:0x6e4428,roughness:0.45}),walP=new THREE.MeshStandardMaterial({color:0x7d4f30,roughness:0.42}),
-    walD=new THREE.MeshStandardMaterial({color:0x3d2416,roughness:0.5}),dGlass=new THREE.MeshStandardMaterial({color:0x9db2bf,transparent:true,opacity:0.45,roughness:0.05,metalness:0.3});
+  // main door D1 in the owner's photo colour: a greyish taupe-brown wood, slightly lighter raised panels, dark grooves,
+  // warm amber frosted glass
+  const wal=new THREE.MeshStandardMaterial({color:0x6a5649,roughness:0.5}),walP=new THREE.MeshStandardMaterial({color:0x76625a,roughness:0.46}),
+    walD=new THREE.MeshStandardMaterial({color:0x3f332c,roughness:0.55}),dGlass=new THREE.MeshStandardMaterial({color:0xd9b98c,transparent:true,opacity:0.7,roughness:0.15,metalness:0.1});
   /** Raised panel on both faces of a leaf / frame group (local x0..x1, y0..y1, faces at ±fz). */
   const panel=(g:THREE.Object3D,x0:number,y0:number,x1:number,y1:number,fz:number,o:THREE.Mesh[])=>{const w=x1-x0,h=y1-y0;
     for(const sz of [1,-1]){o.push(lm(g,new THREE.BoxGeometry(w,h,0.008),walD,(x0+x1)/2,(y0+y1)/2,sz*(fz+0.004)));
       o.push(lm(g,new THREE.BoxGeometry(w-0.04,h-0.04,0.012),walP,(x0+x1)/2,(y0+y1)/2,sz*(fz+0.01)));}};
   const mainLeaf:Deco=(g,len,tag)=>{const o:THREE.Mesh[]=[];const kx=len/1050,ky=2.1/2400,X=(v:number)=>v*kx,Y=(v:number)=>v*ky,fz=0.025;
     o.push(lm(g,new THREE.BoxGeometry(len-0.01,2.1,0.05),wal,len/2,1.05));
+    // gold hinges on the hinge edge (owner's photo)
+    for(const hy of [0.25,0.75,1.35,1.85])for(const sz of [1,-1])o.push(lm(g,new THREE.BoxGeometry(0.014,0.11,0.012),gold,0.012,hy,sz*0.031));
     // rows (mm from the bottom): 75 | 275 | 65 | 740 | 65 | 745 | 65 | 305 | 65 ; columns from the hinge: 100 | 530 | 100 | 220 | 100
     for(const [y0,y1] of [[75,350],[2030,2335]] as [number,number][]){panel(g,X(100),Y(y0),X(630),Y(y1),fz,o);panel(g,X(730),Y(y0),X(950),Y(y1),fz,o);}
     for(const [y0,y1] of [[415,1155],[1220,1965]] as [number,number][])panel(g,X(100),Y(y0),X(950),Y(y1),fz,o);
@@ -977,7 +1002,9 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
     fb(RP.X0+TI,RP.Z0+TI,RP.X0+TI+0.06,RP.Z1-TI,E3);fb(RP.X0+TI,RP.Z0+TI,wx,RP.Z0+TI+0.06,E3);if(RT.X0>RP.X0)fb(RP.X0+TI,RP.Z1-TI-0.06,RT.X0,RP.Z1-TI,E3);fb(wx-0.06,RP.Z0+TI,wx,hz0,E3);
     sf(RP.X0+TI,RP.Z0+TI,wx,Math.min(RP.Z1-TI,hz9),E3);noMap=false;}
   const porchLamp=new THREE.MeshBasicMaterial({color:0xd8d4c8});porchLamp.userData.off=0xd8d4c8; // the big porch ceiling light, its own switch (OUT_PORCH)
-  box(-0.15-PO/2,2.2,0.25-PO/2,2.75,E3-0.15,E3-0.14,porchLamp,false,null,roofG);
+  {// round flush ceiling light (owner's reference photo): Φ500, dark rim, opal diffuser
+    const X=mx(0.05-PO/2)-7,Z=mz((PORCH_SZ+PORCH_NZ)/2)-4.5,rim=new THREE.Mesh(new THREE.CylinderGeometry(0.25,0.25,0.04,40),M(0x2a2b2e));rim.position.set(X,E3-0.16,Z);roofG.add(rim);
+    const dif=new THREE.Mesh(new THREE.CylinderGeometry(0.225,0.225,0.012,40),porchLamp);dif.position.set(X,E3-0.183,Z);roofG.add(dif);}
   const finMat=capMat;
   function finial(x:number,y:number,z:number,h:number){const s=new THREE.Mesh(new THREE.SphereGeometry(0.14,16,12),finMat);s.position.set(x-7,y+0.17,z-4.5);tileG.add(s);
   const s2=new THREE.Mesh(new THREE.SphereGeometry(0.09,16,12),finMat);s2.position.set(x-7,y+0.42,z-4.5);tileG.add(s2);
@@ -1024,16 +1051,22 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
     const boxMat=M(0x1d1f22);
     const sconce=(x:number,y:number,z:number,n:Dir)=>{
       const o={'+z':[0,0.05],'-z':[0,-0.05],'+x':[0.05,0],'-x':[-0.05,0]}[n],along=n[1]==='x';
-      const b=new THREE.Mesh(new THREE.BoxGeometry(along?0.09:0.12,0.22,along?0.12:0.09),boxMat);b.position.set(x+o[0],y,z+o[1]);scene.add(b);
-      for(const dy of [0.112,-0.112]){const f=new THREE.Mesh(new THREE.BoxGeometry(along?0.07:0.1,0.006,along?0.1:0.07),washR.bulb);f.position.set(x+o[0],y+dy,z+o[1]);scene.add(f);}
+      // a classic lantern (owner's reference photo): wall plate, scrolled arm, hexagonal glass lantern with a cap and finial
+      const u=[o[0]/0.05,o[1]/0.05],at=(d:number,dy:number,m:THREE.Mesh)=>{m.position.set(x+u[0]*d,y+dy,z+u[1]*d);scene.add(m);return m;};
+      at(0.012,0.06,new THREE.Mesh(new THREE.BoxGeometry(along?0.024:0.09,0.16,along?0.09:0.024),boxMat));
+      const arm=at(0.1,0.13,new THREE.Mesh(new THREE.TorusGeometry(0.09,0.008,6,16,Math.PI),boxMat));arm.rotation.y=along?0:Math.PI/2;
+      at(0.19,-0.02,new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.045,0.2,6),washR.bulb));
+      for(const [r,h,dy] of [[0.075,0.03,0.09],[0.07,0.012,-0.125]] as [number,number,number][])at(0.19,dy,new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,6),boxMat));
+      at(0.19,0.145,new THREE.Mesh(new THREE.ConeGeometry(0.07,0.08,6),boxMat));at(0.19,-0.16,new THREE.Mesh(new THREE.ConeGeometry(0.02,0.05,6),boxMat)).rotation.x=Math.PI;
+      for(let k=0;k<6;k++){const a=k*Math.PI/3+Math.PI/6,m=new THREE.Mesh(new THREE.BoxGeometry(0.008,0.2,0.008),boxMat);m.position.set(x+u[0]*0.19+Math.cos(a)*0.055,y-0.02,z+u[1]*0.19+Math.sin(a)*0.055);scene.add(m);}
       glowOn(wash,0.75,2.1,x+o[0]*0.4,y,z+o[1]*0.4,n,washR);
       const l=new THREE.PointLight(0xffd59a,0,3.2,1.6);l.position.set(x+o[0]*3,y,z+o[1]*3);scene.add(l);washR.points.push({light:l,on:1.1*Math.PI});lights.sconces++;
       lights.fixtures.push({x:x+7+o[0],z:z+4.5+o[1],kind:'sconce',room:OUT_WASH});};
-    sconce(mx(PORCH_COL-0.24)-7,1.75,mz(0.11)-4.5,'-x');sconce(mx(PORCH_COL-0.24)-7,1.75,mz(PORCH_NZ)-4.5,'-x');   // porch columns, facing the yard
+    sconce(mx(PORCH_COL-0.24)-7,1.75,mz(PORCH_SZ)-4.5,'-x');sconce(mx(PORCH_COL-0.24)-7,1.75,mz(PORCH_NZ)-4.5,'-x');   // porch columns, facing the yard
     const tw=map.windows.find(w=>w.spec.id==='w-tho')!.rect;                          // both sides of the ancestor-room window
     sconce(mx(THO_X)-7,1.75,mz(tw[1])-0.4-4.5,'-x');sconce(mx(THO_X)-7,1.75,mz(tw[3])+0.4-4.5,'-x');
-    const pl=new THREE.PointLight(0xfff0d0,0,6,1.4);pl.position.set(mx(0.05-PO/2)-7,E3-0.6,mz(2.475)-4.5);scene.add(pl);porchR.points.push({light:pl,on:2.2*Math.PI});
-    lights.fixtures.push({x:mx(0.05-PO/2),z:mz(2.475),kind:'porch',room:OUT_PORCH});
+    const pl=new THREE.PointLight(0xfff0d0,0,6,1.4);pl.position.set(mx(0.05-PO/2)-7,E3-0.6,mz((PORCH_SZ+PORCH_NZ)/2)-4.5);scene.add(pl);porchR.points.push({light:pl,on:2.2*Math.PI});
+    lights.fixtures.push({x:mx(0.05-PO/2),z:mz((PORCH_SZ+PORCH_NZ)/2),kind:'porch',room:OUT_PORCH});
     // ---- gypsum ceilings (trần thạch cao) at +3.2 in every room but the porch, and the indoor lights ----
     // The ceilings are downward-facing planes: seen from inside the rooms, invisible from above (overview with the
     // roof off still looks in). Living room and bedrooms have a dropped border band (giật cấp) with a hidden LED
@@ -1148,11 +1181,13 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
   const structG=new THREE.Group();structG.visible=false;scene.add(structG);
   const SM={foot:M(0x8f8b84),lean:M(0xc9c4b8),gb:M(0xb86a2c),col:M(0xc23b2e),tie:M(0xd99a1e)};
   const sEdge=new THREE.LineBasicMaterial({color:0x2a2a2a,transparent:true,opacity:0.6});
-  const sbox=(x0:number,z0:number,x1:number,z1:number,y0:number,y1:number,mat:THREE.Material)=>{
+  // foundations: the raft on bamboo piles (owner's choice, shown) and the old pad footings (behind "Chi tiết")
+  const padG=new THREE.Group(),raftG=new THREE.Group();padG.visible=false;structG.add(padG,raftG);
+  const sbox=(x0:number,z0:number,x1:number,z1:number,y0:number,y1:number,mat:THREE.Material,parent:THREE.Object3D=structG)=>{
     const g=new THREE.BoxGeometry(Math.abs(x1-x0),y1-y0,Math.abs(z1-z0)),m=new THREE.Mesh(g,mat);
-    m.position.set((x0+x1)/2-7,(y0+y1)/2,(z0+z1)/2-4.5);structG.add(m);
-    const e=new THREE.LineSegments(new THREE.EdgesGeometry(g),sEdge);e.position.copy(m.position);structG.add(e);};
-  const structure:House['structure']={group:structG,columns:0,footings:0,groundBeam:0,tieBeam:0,cols:[],beams:[]};
+    m.position.set((x0+x1)/2-7,(y0+y1)/2,(z0+z1)/2-4.5);parent.add(m);
+    const e=new THREE.LineSegments(new THREE.EdgesGeometry(g),sEdge);e.position.copy(m.position);parent.add(e);};
+  const structure:House['structure']={group:structG,raft:raftG,pad:padG,raftPiles:0,columns:0,footings:0,groundBeam:0,tieBeam:0,cols:[],beams:[]};
   {
     const C=0.22,MAXSPAN=5.0;
     // footing levels after the owner's foundation detail (anh-ket-cau MĐ-1): pad underside −2.000 on 100 lean concrete,
@@ -1201,9 +1236,9 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
     // west gable (owner's choice): one column at the middle-wall junction (13.9, 5) instead of (13.9, 4) and (13.9, 6.1)
     // the PN1 corner column moved from (2.6, 5) to the main-door wall corner (1.1, 5), and the PN1 / PN2 one on the
     // middle wall from (6.45, 5) to (6.0, 5), in line with the living room's TV wall (owner's choices; walls unchanged)
-    // no column at the ancestor room's porch corner (THO_X, 5) (owner's choice): the porch's north beam runs on the
-    // middle-wall line into the living-room column (1.1, 5), and the thờ front wall's beam lands on it
-    for(const p of [[1.1,0.1],[13.9,0.1],[13.9,5],[1.1,5],[6.0,5],[10.83,5],[THO_X+0.1,8.9],[2.6,8.9],[6.58,8.9],[10.83,8.9],[13.9,8.9]])addPt(p[0],p[1]);
+    // the ancestor room's porch corner column (THO_X, 5) is back: the porch columns are on their own axes now (owner's
+    // drawing), so nothing else carries the middle-wall beam's east end
+    for(const p of [[1.1,0.1],[13.9,0.1],[13.9,5],[THO_X+0.1,5],[1.1,5],[6.0,5],[10.83,5],[THO_X+0.1,8.9],[2.6,8.9],[6.58,8.9],[10.83,8.9],[13.9,8.9]])addPt(p[0],p[1]);
     const cross:Line[]=[];
     const MID=6.0;addPt(MID,0.1);cross.push({axis:'z',at:MID,a0:0.1,a1:5.0});
     addPt(10,0.1);
@@ -1223,7 +1258,7 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
     // Porch (1.8 m deep, only the small porch roof on it): no footings of its own. Its two columns stand on ground
     // beams cantilevered out from the house: the facade beam line (z = 0.1) carried on, and one hard against the
     // middle-wall line (z = PORCH_NZ, straight on into the living-room column), plus a front ground beam linking the two.
-    const porch:[number,number][]=[[PORCH_COL,0.11],[PORCH_COL,PORCH_NZ]];
+    const porch:[number,number][]=[[PORCH_COL,PORCH_SZ],[PORCH_COL,PORCH_NZ]];
     // footings + columns (mapped centres; sizes stay real)
     // The middle wall (and any 110 wall running along x) is built flush with the FRONT face of its columns, so the
     // living room / kitchen / corridor side is flat: the column (and the beams on that line) shift towards the
@@ -1238,10 +1273,10 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
     const footOf=(x:number,z:number)=>{const ax=half(pts.filter(p=>Math.abs(p[1]-z)<0.3).map(p=>p[0]),x),az=half(pts.filter(p=>Math.abs(p[0]-x)<0.3).map(p=>p[1]),z),A=ax*az;
       const [t,B]=A>=18?['MĐ1',1.5]:A>=11?['MĐ2',1.3]:A>=6.5?['MĐ3',1.2]:['MĐ4',1.0];return {foot:t as string,B:B as number,ct:B>=1.3?'C2':'C1',trib:A};};
     for(const [x,z] of pts){const X=mx(x),Z=colZ(x,z),ft=footOf(x,z),FOOT=ft.B;structure.cols.push({x:X,z:Z,porch:false,...ft});
-      sbox(X-FOOT/2-0.1,Z-FOOT/2-0.1,X+FOOT/2+0.1,Z+FOOT/2+0.1,Y.foot0-0.1,Y.foot0,SM.lean);
-      sbox(X-FOOT/2,Z-FOOT/2,X+FOOT/2,Z+FOOT/2,Y.foot0,Y.foot1,SM.foot);
+      sbox(X-FOOT/2-0.1,Z-FOOT/2-0.1,X+FOOT/2+0.1,Z+FOOT/2+0.1,Y.foot0-0.1,Y.foot0,SM.lean,padG);
+      sbox(X-FOOT/2,Z-FOOT/2,X+FOOT/2,Z+FOOT/2,Y.foot0,Y.foot1,SM.foot,padG);
       {const r0=FOOT/2*Math.SQRT2,r1=(C/2+0.05)*Math.SQRT2,g=new THREE.CylinderGeometry(r1,r0,Y.foot2-Y.foot1,4,1),m=new THREE.Mesh(g,SM.foot);
-        m.rotation.y=Math.PI/4;m.position.set(X-7,(Y.foot1+Y.foot2)/2,Z-4.5);structG.add(m);const e=new THREE.LineSegments(new THREE.EdgesGeometry(g),sEdge);e.rotation.copy(m.rotation);e.position.copy(m.position);structG.add(e);}
+        m.rotation.y=Math.PI/4;m.position.set(X-7,(Y.foot1+Y.foot2)/2,Z-4.5);padG.add(m);const e=new THREE.LineSegments(new THREE.EdgesGeometry(g),sEdge);e.rotation.copy(m.rotation);e.position.copy(m.position);padG.add(e);}
       sbox(X-C/2,Z-C/2,X+C/2,Z+C/2,Y.foot1,Y.tie1,SM.col);structure.columns++;structure.footings++;}
     noMap=true;
     for(const [x,z] of pts){
@@ -1257,10 +1292,25 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
     const rec=(l:Line,porch:boolean)=>{const p=l.axis==='x'?mx(l.a0):mz(l.a0),q=l.axis==='x'?mx(l.a1):mz(l.a1),c=l.axis==='x'?colZ((l.a0+l.a1)/2,l.at):mx(l.at);
       structure.beams.push(l.axis==='x'?{x0:p,z0:c,x1:q,z1:c,porch}:{x0:c,z0:p,x1:c,z1:q,porch});};
     for(const l of lines){structure.groundBeam+=beam(l,Y.gb0,Y.gb1,SM.gb);if(!l.noTie)structure.tieBeam+=beam(l,Y.tie0,Y.tie1,SM.tie);rec(l,false);}
-    for(const l of [{axis:'z',at:PORCH_COL,a0:0.11,a1:PORCH_NZ},{axis:'x',at:0.11,a0:PORCH_COL,a1:1.1},{axis:'x',at:PORCH_NZ,a0:PORCH_COL,a1:THO_X}] as Line[]){
+    for(const l of [{axis:'z',at:PORCH_COL,a0:PORCH_SZ,a1:PORCH_NZ},{axis:'x',at:PORCH_SZ,a0:PORCH_COL,a1:1.1},{axis:'x',at:PORCH_NZ,a0:PORCH_COL,a1:1.1},
+      // short link (giằng nối, owner's choice): from the north porch beam to the thờ porch-corner column (THO_X+0.1, 5), ~400
+      {axis:'z',at:THO_X+0.1,a0:PORCH_NZ,a1:5}] as Line[]){
       // the north porch tie beam (at the porch beam level) runs on inside the thờ wall to the main-door wall column (1.1, 5), not ending in the air at THO_X
-      const t=l.axis==='x'&&l.at===PORCH_NZ?{...l,a1:1.1}:l;
+      const t=l;   // the side beams run back to the door-wall line (x 1.1) and land on its beam
       structure.groundBeam+=beam(l,Y.gb0,Y.gb1,SM.gb);structure.tieBeam+=beam(t,PC,PC+0.3,SM.tie);rec(t,true);}
+    // ---- raft foundation on bamboo piles (raft.ts, the same layout as the PDF): slab 250, ribs 300 × 700 on every
+    // frame line, lean + sand under them, 1500 piles; the porch columns get a stub down to the raft
+    { const R=RAFT,lay=raftLayout(structure.cols,structure.beams);
+      for(const r of RAFT_RECTS){const x0=mx(r[0]),x1=mx(r[2]),z0=Math.min(mz(r[1]),mz(r[3])),z1=Math.max(mz(r[1]),mz(r[3]));
+        sbox(x0,z0,x1,z1,R.top-R.slab,R.top,SM.foot,raftG);sbox(x0,z0,x1,z1,R.top-R.slab-0.2,R.top-R.slab,SM.lean,raftG);}
+      for(const b of lay.ribs){const alongX=Math.abs(b.x1-b.x0)>=Math.abs(b.z1-b.z0),h=R.ribW/2;
+        if(alongX){sbox(Math.min(b.x0,b.x1)-h,b.z0-h,Math.max(b.x0,b.x1)+h,b.z0+h,R.top-R.rib,R.top-R.slab,SM.foot,raftG);sbox(Math.min(b.x0,b.x1)-0.3,b.z0-0.3,Math.max(b.x0,b.x1)+0.3,b.z0+0.3,R.pileTop,R.top-R.rib,SM.lean,raftG);}
+        else{sbox(b.x0-h,Math.min(b.z0,b.z1)-h,b.x0+h,Math.max(b.z0,b.z1)+h,R.top-R.rib,R.top-R.slab,SM.foot,raftG);sbox(b.x0-0.3,Math.min(b.z0,b.z1)-0.3,b.x0+0.3,Math.max(b.z0,b.z1)+0.3,R.pileTop,R.top-R.rib,SM.lean,raftG);}}
+      const pts=[...lay.colPiles,...lay.ribPiles.map(q=>q.p)],pg=new THREE.CylinderGeometry(0.035,0.025,R.pileL,6),pm=M(0x9a7444);
+      const im=new THREE.InstancedMesh(pg,pm,pts.length),o=new THREE.Object3D();
+      pts.forEach(([x,z],i)=>{o.position.set(x-7,R.pileTop-R.pileL/2,z-4.5);o.updateMatrix();im.setMatrixAt(i,o.matrix);});raftG.add(im);
+      for(const c2 of structure.cols)if(c2.porch)sbox(c2.x-0.11,c2.z-0.11,c2.x+0.11,c2.z+0.11,R.top,Y.gb0,SM.col,raftG);
+      structure.raftPiles=pts.length;}
   }
   // ---- roof slab (sàn mái BTCT 100) and steel roof frame (khung thép mái ngói), after the owner's reference set:
   // cây chống / cầu phong 40x80x1.8 (rafters ~1.2 m apart), li tô 30x30x1.4 at 200 from the eave then every 330, a ring
@@ -1279,7 +1329,7 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
       // has the flat roof slab
       [0.4+FAS,-0.6+FAS,14.6-FAS,0,E1],[14,0,14.6-FAS,6.05,E1],[THO_X-0.6+FAS,9.0,10.72,9.6-FAS,E1],[THO_X-0.6+FAS,4.35+FAS,THO_X,9.0,E1],[THO_X,4.35+FAS,0.4+FAS,4.95,E1],
       // porch slab under its roof: PORCH_EAVE (710) from the column centres to the cornice face, concrete 650
-      [PCX-PORCH_EAVE+FAS,0.11-PORCH_EAVE+FAS,1.0,4.95,E3],[PCX-PORCH_EAVE+FAS,4.95,THO_X,PORCH_NZ+PORCH_EAVE-FAS,E3]] as [number,number,number,number,number][]){
+      [PCX-PORCH_FRONT+FAS,PORCH_SZ-PORCH_EAVE+FAS,1.0,4.95,E3],[PCX-PORCH_FRONT+FAS,4.95,THO_X,PORCH_NZ+PORCH_EAVE-FAS,E3]] as [number,number,number,number,number][]){
       box(x0,z0,x1,z1,y-SLAB,y,slabMat,false,null,roofG);
       const X0=mx(x0),Z0=mz(z0),X1=mx(x1),Z1=mz(z1);sbox(X0,Z0,X1,Z1,y-SLAB,y,slabGhost);roofFrame.slabs.push({x0:X0,z0:Z0,x1:X1,z1:Z1,y});}
     const RDEF:{k:RoofKey;r:typeof RF;E:number;hl:boolean;hr:boolean;ex:(x:number,z:number)=>boolean}[]=[

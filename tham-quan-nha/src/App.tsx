@@ -130,6 +130,7 @@ export default function App() {
     { icon: 'ti-file-type-pdf', label: pdfBusy ? 'Đang xuất…' : 'Xuất PDF', run: (x: Game) => { void exportPdf(x); } },
   ];
   const detailButtons = [
+    { icon: 'ti-stack-2', label: hud?.padFooting ? 'Xem móng bè (hiện tại)' : 'Xem móng đơn cũ', run: (x: Game) => x.toggleFooting() },
     { icon: 'ti-bath', label: 'Xem nhà vệ sinh', run: (x: Game) => x.viewWC() },
     { icon: 'ti-droplet', label: 'Xem lavabo', run: (x: Game) => x.viewLavabo() },
     { icon: 'ti-tools-kitchen-2', label: 'Xem bếp', run: (x: Game) => x.viewKitchen() },

@@ -19,6 +19,8 @@ export interface HudState {
   loftOn: boolean;
   /** roof tiles shown (off: only the poured BTCT roof, with its levels) */
   tilesOn: boolean;
+  /** the old pad footings shown instead of the raft foundation */
+  padFooting: boolean;
   rackDown: boolean;
   anyDoorClosed: boolean;
   anyWindowClosed: boolean;
@@ -84,6 +86,8 @@ export class Game {
   /** WC slab at +2.4 ("mái kho"): shown unless hidden to look down into the WCs (overview only) */
   private loftOn = true;
   private tilesOn = true;
+  /** foundation shown in the structure view: the raft on bamboo piles (default) or the old pad footings */
+  private padOn = false;
   private savedOverview: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
 
   // player (tour)
@@ -206,6 +210,11 @@ export class Game {
     this.pipesOn = !this.pipesOn; if (this.pipesOn) this.structOn = false; this.applyStructure();
     this.onToast(this.pipesOn ? 'Cấp thoát nước: xanh lạnh, đỏ nóng, nâu thoát xí, xám thoát sàn, xanh lá thông hơi, xanh nhạt thoát nước mưa, điều hoà, tràn téc' : 'Đã ẩn đường ống');
   };
+  /** Swap the foundation in the structure view: raft on 1500 bamboo piles (owner's choice) ↔ the old pad footings. */
+  toggleFooting = () => {
+    this.padOn = !this.padOn; if (!this.structOn) this.toggleStructure();
+    this.onToast(this.padOn ? 'Đang xem móng đơn cũ (MĐ1–MĐ4)' : `Đang xem móng bè trên ${this.house.structure.raftPiles} cọc tre`);
+  };
   toggleStructure = () => {
     this.structOn = !this.structOn; if (this.structOn) this.pipesOn = false; this.applyStructure();
     this.onToast(this.structOn ? 'Kết cấu sơ bộ theo tường hiện tại — cần kỹ sư kết cấu tính toán lại' : 'Đã ẩn kết cấu');
@@ -214,6 +223,7 @@ export class Game {
   private applyStructure() {
     const S = this.house.structure, PG = this.house.pipes, on = this.structOn || this.pipesOn;
     S.group.visible = this.structOn; PG.visible = this.pipesOn;
+    S.raft.visible = !this.padOn; S.pad.visible = this.padOn;
     if (on) {
       this.ghost.forEach((v, mt) => { Object.assign(mt, v); mt.needsUpdate = true; }); this.ghost.clear();
       this.house.root.traverse(o => {
@@ -234,7 +244,7 @@ export class Game {
   /** Everything the PDF needs besides pictures: the plan map, mirror, structure counts, openings, furniture. */
   designData() {
     const S = this.house.structure;
-    return { map: this.map, mirrorZ: this.house.mirrorZ, walls: this.house.walls, structure: { columns: S.columns, footings: S.footings, groundBeam: S.groundBeam, tieBeam: S.tieBeam, cols: S.cols, beams: S.beams },
+    return { map: this.map, mirrorZ: this.house.mirrorZ, walls: this.house.walls, structure: { columns: S.columns, footings: S.footings, raftPiles: S.raftPiles, groundBeam: S.groundBeam, tieBeam: S.tieBeam, cols: S.cols, beams: S.beams },
       openings: this.openings(), objects: this.house.objects, fixtures: this.house.lights.fixtures, rooms: this.roomSizes(), roofs: this.map.roofs, roofFrame: this.house.roofFrame };
   }
   /** Render one view off-screen and return it as a PNG data URL. Orthographic views take the half extents of the
@@ -629,6 +639,7 @@ export class Game {
     h.rack.armL.position.set(9.725 - 7 - 0.12 * r, 1.8 - 0.25 * r, 1.1 - 4.5); h.rack.armL.rotation.z = 0.45 * r;
     h.rack.armR.position.set(9.725 - 7 - 0.12 * r, 1.8 - 0.25 * r, 2.15 - 4.5); h.rack.armR.rotation.z = 0.45 * r;
 
+    h.structure.raft.visible = !this.padOn; h.structure.pad.visible = this.padOn;
     let room: string | null = null, n: Interactable | null = null;
     if (this.mode === 'overview') {
       h.roof.visible = this.roofOn && !this.structOn && !this.pipesOn;
@@ -655,7 +666,7 @@ export class Game {
     }
 
     const hud: HudState = {
-      mode: this.mode, roofOn: this.roofOn, loftOn: this.loftOn, tilesOn: this.tilesOn, rackDown: this.rackDown,
+      mode: this.mode, roofOn: this.roofOn, loftOn: this.loftOn, tilesOn: this.tilesOn, padFooting: this.padOn, rackDown: this.rackDown,
       anyDoorClosed: h.doors.some(d => !d.open), anyWindowClosed: h.windows.some(w => !w.open), anyWardrobeClosed: h.wardrobes.some(w => !w.open), dimsOn: this.dimsOn,
       room: room ?? (this.mode === 'tour' && this.p.z < -4.5 && this.p.z > -6.1 && this.p.x > -8.3 && this.p.x < this.map.mx(14.6) - 7 ? 'Lối đi bên hông' : 'Sân vườn'), prompt: this.mode === 'tour' ? this.promptFor(n) : null,
       firstPerson: this.firstPerson, aerial: this.aerial, roofMode: this.roofMode, lying: this.lying?.kind === 'lie', sitting: this.lying?.kind === 'sit',

@@ -3,8 +3,9 @@
 // canvas (so Vietnamese text renders with the system fonts) around off-screen renders from Game.snapshot, and the
 // sheets are packed as JPEG pages into a small hand-written PDF (no PDF library needed).
 import type { Game } from './Game';
-import { COLOR_SPECS, GROUND, MAIN_SIDE, MAIN_TRANSOM, PORCH_COL, PORCH_DROP, PORCH_EAVE, PORCH_NZ, THO_SCREEN, THO_X, WALL_H, fmtM, type Dir } from './layout';
+import { COLOR_SPECS, GROUND, MAIN_SIDE, MAIN_TRANSOM, PORCH_COL, PORCH_DROP, PORCH_FRONT, PORCH_SZ, THO_SCREEN, THO_X, WALL_H, fmtM, type Dir } from './layout';
 import { CIRCUITS, ELEC, MAIN_BREAKER, SERVICE_IN, type ElecKind } from './electrical';
+import { RAFT as RAFT_CFG, RAFT_RECTS, raftLayout } from './raft';
 import { FLOOR_DRAINS, MANHOLES, PIPES, PIPE_STYLE, ROOF_DRAIN, SEPTIC, SHAFT, SOLAR, TANK, TAPS, VALVES, type PipeKind } from './plumbing';
 
 type V3 = [number, number, number];
@@ -172,7 +173,7 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
   // close-ups for the door / column detail sheets (CT-01, CT-02)
   await snap('doorD1', { pos: V(-1.9, 1.45, 1.9), target: V(1.0, 1.45, 2.475), fov: 66 }, { w: 900, h: 1200, roof: true });
   await snap('cornice', { pos: V(15.4, 3.1, -1.8), target: V(14.3, 4.0, -0.35), fov: 50 }, { w: 900, h: 700, roof: true });
-  await snap('colP', { pos: V(-3.3, 1.55, -1.7), target: V(-1.275, 1.45, 0.11), fov: 64 }, { w: 800, h: 1300, roof: true });
+  await snap('colP', { pos: V(-3.3, 1.55, -1.7), target: V(-1.275, 1.45, PORCH_SZ), fov: 64 }, { w: 800, h: 1300, roof: true });
 
   // plumbing 3D (house ghosted) and one section per room (vertical cut through the room's centre, along its
   // longer side, looking at the far half; plan coords -> world so the mirror and room stretches are followed)
@@ -621,7 +622,7 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
     heading(g, 'THỐNG KÊ KẾT CẤU', lx, ly);
     const s = d.structure;
     ly = table(g, lx, ly + 26, [{ t: 'Cấu kiện', w: 190 }, { t: 'Tiết diện', w: 260 }, { t: 'Số lượng', w: 140, right: true }], [
-      ['Móng đơn MĐ1–MĐ4', '1.0–1.5 m, đáy −2.000', `${s.footings} cái`], ['Cột BTCT', '220 × 220', `${s.columns} cột`],
+      ['Móng bè + cọc tre', `bản 250, sườn 300×700, ${s.raftPiles} cọc`, 'KC-04B'], ['Cột BTCT', '220 × 220', `${s.columns} cột`],
       ['Dầm móng', '220 × 400', `≈ ${Math.round(s.groundBeam)} m`], ['Dầm giằng tường', '220 × 300', `≈ ${Math.round(s.tieBeam)} m`],
     ], 38, 19) + 36;
     g.fillStyle = SOFT; g.font = `400 19px ${FONT}`;
@@ -737,7 +738,7 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
   const zLo = Math.min(...axZ.map(a => a.z)) - 1.5, zHi = Math.max(...axZ.map(a => a.z)) + 1.5, xLo = Math.min(...axX.map(a => a.x)) - 1.3, xHi = Math.max(...axX.map(a => a.x)) + 1.3;
   {
     const { c, g, top: t } = page('MẶT BẰNG KẾT CẤU MÓNG', 'KC-01', pages.length + 1, TOTAL, date, size);
-    heading(g, 'MẶT BẰNG KẾT CẤU MÓNG', planBox.X, M + 70, 'Móng đơn BTCT MĐ1–MĐ4 dưới cột · dầm móng 220 × 400 nối các chân cột · đáy móng −2.000');
+    heading(g, 'MẶT BẰNG KẾT CẤU MÓNG ĐƠN (PHƯƠNG ÁN CŨ, THAM KHẢO)', planBox.X, M + 70, 'Đã thay bằng móng bè trên 1500 cọc tre (KC-04B…D) · móng đơn BTCT MĐ1–MĐ4 dưới cột, dầm móng 220 × 400, đáy −2.000');
     g.globalAlpha = 0.22; drawBase(g, false); g.globalAlpha = 1;
     drawAxes(g, zLo, zHi, xLo, xHi);
     // ground beams (centre band)
@@ -987,29 +988,12 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
   // (to −1.900) under every frame line. Owner: 1500 bamboo piles in all, so they go where the load is: a 5 × 5 cluster
   // (200 c/c) under every column, three rows under every rib at the pitch that makes the total exactly 1500; the slab
   // between the ribs bears on the compacted sand.
-  const RAFT = { top: -1.2, slab: 0.25, rib: 0.7, ribW: 0.3, edge: 0.3, pileL: 2.5, total: 1500 };
-  const raftRects: [number, number, number, number][] = [   // default plan coords
-    [1.0 - RAFT.edge, -RAFT.edge, 14 + RAFT.edge, 9 + RAFT.edge], [THO_X - RAFT.edge, 4.95 - RAFT.edge, 1.0, 9 + RAFT.edge], [PORCH_COL - 0.5, 0.11 - 0.5, 1.0, PORCH_NZ + 0.5]];
-  const raftArea = (() => { let n = 0; for (let x = -2.5; x < 14.6; x += 0.05) for (let z = -0.6; z < 9.6; z += 0.05) if (raftRects.some(r => x >= r[0] && x < r[2] && z >= r[1] && z < r[3])) n++; return n * 0.0025; })();
-  const ribs = S2.beams.map((b, i) => ({ ...b, id: `DS${i + 1}`, L: Math.hypot(b.x1 - b.x0, b.z1 - b.z0), edge: false }));
-  { const xs = ribs.flatMap(b => [b.x0, b.x1]), zs = ribs.flatMap(b => [b.z0, b.z1]), mnx = Math.min(...xs), mxx = Math.max(...xs), mnz = Math.min(...zs), mxz = Math.max(...zs);
-    for (const b of ribs) b.edge = (Math.abs(b.z0 - b.z1) < 0.01 && (Math.abs(b.z0 - mnz) < 0.3 || Math.abs(b.z0 - mxz) < 0.3)) || (Math.abs(b.x0 - b.x1) < 0.01 && (Math.abs(b.x0 - mnx) < 0.3 || Math.abs(b.x0 - mxx) < 0.3)) || b.porch; }
-  const colPiles: [number, number][] = S2.cols.flatMap(c2 => { const o: [number, number][] = []; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) o.push([c2.x + i * 0.2, c2.z + j * 0.2]); return o; });
-  const ribPilesAt = (s: number) => { const out: { p: [number, number]; rib: string }[] = [], all: [number, number][] = [...colPiles];
-    for (const b of ribs) { const ux = (b.x1 - b.x0) / b.L, uz = (b.z1 - b.z0) / b.L;
-      for (let a = 0.1; a <= b.L - 0.1 + 1e-6; a += s) for (const o of [-0.2, 0, 0.2]) { const p: [number, number] = [b.x0 + ux * a - uz * o, b.z0 + uz * a + ux * o];
-        if (S2.cols.some(c2 => Math.abs(c2.x - p[0]) < 0.5 && Math.abs(c2.z - p[1]) < 0.5) || all.some(q => Math.abs(q[0] - p[0]) < 0.12 && Math.abs(q[1] - p[1]) < 0.12)) continue;
-        all.push(p); out.push({ p, rib: b.id }); } }
-    return out; };
-  // largest pitch with at least the needed rib piles, then trim the extras evenly → exactly 1500
-  const needRib = RAFT.total - colPiles.length;
-  let pitch = 0.2; { let lo = 0.1, hi = 1.2; for (let it = 0; it < 22; it++) { const m = (lo + hi) / 2; if (ribPilesAt(m).length >= needRib) { lo = m; } else hi = m; } pitch = lo; }
-  const ribPiles = (() => { const r = ribPilesAt(pitch), extra = r.length - needRib; if (extra <= 0) return r; const drop = new Set<number>(); for (let k = 0; k < extra; k++) drop.add(Math.floor((k + 0.5) * r.length / extra)); return r.filter((_, i) => !drop.has(i)); })();
-  const pilesByRib = new Map<string, number>(); for (const q of ribPiles) pilesByRib.set(q.rib, (pilesByRib.get(q.rib) ?? 0) + 1);
-  const ribLen = ribs.reduce((a, b) => a + b.L, 0);
+  const RAFT = RAFT_CFG, raftRects = RAFT_RECTS;
+  const raftArea = (() => { let n = 0; for (let x = -2.5; x < 14.6; x += 0.05) for (let z = -0.6; z < 9.6; z += 0.05) if (RAFT_RECTS.some(r => x >= r[0] && x < r[2] && z >= r[1] && z < r[3])) n++; return n * 0.0025; })();
+  const { ribs, colPiles, ribPiles, pitch, pilesByRib, ribLen } = raftLayout(S2.cols, S2.beams);   // raft.ts: the same piles as the 3D
   {
     const { c, g, top: t } = page('MẶT BẰNG MÓNG BÈ CỌC TRE', 'KC-04B', pages.length + 1, TOTAL, date, size);
-    heading(g, `PHƯƠNG ÁN MÓNG BÈ — ĐỊNH VỊ ${RAFT.total} CỌC TRE`, planBox.X, M + 70, `Bản móng ${mm(RAFT.slab)} mặt ${level(RAFT.top)} · dầm sườn DS ${mm(RAFT.ribW)}×${mm(RAFT.rib)} · cụm 25 cọc dưới chân cột, 3 hàng cọc dưới dầm sườn bước ≈ ${mm(pitch)} · thay cho móng đơn KC-01`);
+    heading(g, `MÓNG BÈ (PHƯƠNG ÁN CHỌN) — ĐỊNH VỊ ${RAFT.total} CỌC TRE`, planBox.X, M + 70, `Bản móng ${mm(RAFT.slab)} mặt ${level(RAFT.top)} · dầm sườn DS ${mm(RAFT.ribW)}×${mm(RAFT.rib)} · cụm 25 cọc dưới chân cột, 3 hàng cọc dưới dầm sườn bước ≈ ${mm(pitch)} · móng đơn KC-01 là phương án cũ`);
     const PD = (x: number, z: number) => planP(map.mx(x), map.mz(z));
     const rr = (x0: number, z0: number, x1: number, z1: number) => { const a = PD(x0, z0), b = PD(x1, z1); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])] as [number, number, number, number]; };
     g.fillStyle = 'rgba(166,124,82,.10)'; for (const r of raftRects) g.fillRect(...rr(...r));
@@ -1027,7 +1011,7 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
     drawAxes(g, zLo, zHi, xLo, xHi);
     dimLine(g, PD(1.0 - RAFT.edge, -RAFT.edge - 0.6), PD(14 + RAFT.edge, -RAFT.edge - 0.6), mm(13 + 2 * RAFT.edge), [0, 0]);
     dimLine(g, PD(14 + RAFT.edge + 0.6, -RAFT.edge), PD(14 + RAFT.edge + 0.6, 9 + RAFT.edge), mm(9 + 2 * RAFT.edge), [0, 0]);
-    dimLine(g, PD(PORCH_COL - 0.5, 0.11 - 0.8), PD(1.0 - RAFT.edge, 0.11 - 0.8), mm(1.0 - RAFT.edge - PORCH_COL + 0.5), [0, 0]);
+    dimLine(g, PD(PORCH_COL - 0.5, PORCH_SZ - 0.8), PD(1.0 - RAFT.edge, PORCH_SZ - 0.8), mm(1.0 - RAFT.edge - PORCH_COL + 0.5), [0, 0]);
     dimLine(g, PD(14, 4.5), PD(14 + RAFT.edge, 4.5), mm(RAFT.edge), [0, -22]);
     const lx = planBox.X + planBox.W + 50, lw = PW - M - 30 - lx; let ly = t + 40;
     heading(g, 'CỌC TRE', lx, ly);
@@ -1141,11 +1125,16 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
   // The three roofs (edited coords from the model): their tile surfaces meet at J, the 3-roof junction (main / thờ /
   // porch), and the porch / thờ faces meet along a LEVEL valley (two parallel ridges), so it needs a box gutter.
   const RR = d.roofFrame.roofs, rM = RR.find(r => r.k === 'main')!, rT = RR.find(r => r.k === 'tho')!, rP = RR.find(r => r.k === 'sanh')!, tS = rM.t;
-  const zJ = (rP.E - rT.E + tS * (rP.Z1 + rT.Z0)) / (2 * tS), hJ = rT.E + (zJ - rT.Z0) * tS;
-  const xJ = rM.X0 + (hJ - rM.E) / tS, xJ2 = rT.X0 + (zJ - rT.Z0);                     // J on the main east face; J2 where the level valley starts (thờ east hip)
+  const zJ0 = (rP.E - rT.E + tS * (rP.Z1 + rT.Z0)) / (2 * tS);
+  // tuck: the porch roof passes under the thờ eave (its faces never meet the thờ tiles) — then the 3-roof junction is where
+  // the porch ridge runs into the main roof (both porch faces + the main east face), and there is no level valley
+  const tuck = zJ0 <= rT.Z0 + 1e-6;
   const hRT = rT.E + (rT.Z1 - rT.Z0) / 2 * tS, zRT = (rT.Z0 + rT.Z1) / 2, xRT = rM.X0 + (hRT - rM.E) / tS;   // thờ ridge into the main roof
   const hRP = rP.E + (rP.Z1 - rP.Z0) / 2 * tS, zRP = (rP.Z0 + rP.Z1) / 2, xRP = rM.X0 + (hRP - rM.E) / tS;   // porch ridge into the main roof
   const zSP = rP.Z0 + (rM.E - rP.E) / tS;                                                // porch south face reaches the main eave
+  const zNP = rP.Z1 - (rM.E - rP.E) / tS;                                                // porch north face reaches the main eave
+  const zJ = tuck ? zRP : zJ0, hJ = tuck ? hRP : rT.E + (zJ0 - rT.Z0) * tS;
+  const xJ = tuck ? xRP : rM.X0 + (hJ - rM.E) / tS, xJ2 = tuck ? NaN : rT.X0 + (zJ0 - rT.Z0);   // J on the main east face; J2 where the level valley starts
   let kcOuts: [number, number, string][] = [];
   // + the flat WC roof slab under the tank, 120 thick (the others 100)
   const SLABS: { x0: number; z0: number; x1: number; z1: number; y: number; th?: number }[] = [...d.roofFrame.slabs, { x0: map.mx(10.72), z0: map.mz(6.05), x1: rM.X1, z1: rM.Z1, y: rM.E, th: 0.12 }];
@@ -1174,16 +1163,16 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
     g.strokeStyle = ACC; g.lineWidth = 4; g.beginPath(); g.moveTo(...P(map.mx(1.0), map.mz(0))); g.lineTo(...P(map.mx(1.0), map.mz(4.95))); g.lineTo(...P(map.mx(THO_X), map.mz(4.95))); g.stroke();
     // roof-surface lines over the slab (thin, for the frame): valleys and the 3-roof junction J
     g.strokeStyle = '#c0392b'; g.lineWidth = 2; g.setLineDash([12, 6]);
-    for (const [a, b] of [[[xJ2, zJ], [xJ, zJ]], [[xJ, zJ], [xRT, zRT]], [[xJ, zJ], [xRP, zRP]], [[xRP, zRP], [rM.X0, zSP]]] as [number, number][][]) { g.beginPath(); g.moveTo(...P(a[0], a[1])); g.lineTo(...P(b[0], b[1])); g.stroke(); }
+    for (const [a, b] of (tuck ? [[[xRP, zRP], [rM.X0, zSP]], [[xRP, zRP], [rM.X0, zNP]]] : [[[xJ2, zJ], [xJ, zJ]], [[xJ, zJ], [xRT, zRT]], [[xJ, zJ], [xRP, zRP]], [[xRP, zRP], [rM.X0, zSP]]]) as [number, number][][]) { g.beginPath(); g.moveTo(...P(a[0], a[1])); g.lineTo(...P(b[0], b[1])); g.stroke(); }
     g.setLineDash([]);
-    for (const [x, z, s] of [[xJ, zJ, 'J'], [xJ2, zJ, 'J2'], [xRT, zRT, 'T'], [xRP, zRP, 'S']] as [number, number, string][]) { const [px, py] = P(x, z); g.fillStyle = '#c0392b'; g.beginPath(); g.arc(px, py, 8, 0, Math.PI * 2); g.fill(); g.font = `800 18px ${FONT}`; g.fillText(s, px + 10, py - 8); }
+    for (const [x, z, s] of (tuck ? [[xJ, zJ, 'J'], [xRT, zRT, 'T']] : [[xJ, zJ, 'J'], [xJ2, zJ, 'J2'], [xRT, zRT, 'T'], [xRP, zRP, 'S']]) as [number, number, string][]) { const [px, py] = P(x, z); g.fillStyle = '#c0392b'; g.beginPath(); g.arc(px, py, 8, 0, Math.PI * 2); g.fill(); g.font = `800 18px ${FONT}`; g.fillText(s, px + 10, py - 8); }
     // overall dimensions of the slabs
     const sx0 = Math.min(...SLABS.map(s => Math.min(s.x0, s.x1))), sx1 = Math.max(...SLABS.map(s => Math.max(s.x0, s.x1))), sz0 = Math.min(...SLABS.map(s => Math.min(s.z0, s.z1))), sz1 = Math.max(...SLABS.map(s => Math.max(s.z0, s.z1)));
     dimLine(g, P(sx0, sz0 - 0.5), P(sx1, sz0 - 0.5), mm(sx1 - sx0), [0, 0]); dimLine(g, P(rM.X0 + 0.08, sz0 - 0.9), P(rM.X1 - 0.08, sz0 - 0.9), mm(rM.X1 - rM.X0 - 0.16), [0, 0]);
     dimLine(g, P(sx1 + 0.5, sz0), P(sx1 + 0.5, sz1), mm(sz1 - sz0), [0, 0]);
     // eave overhangs: CONCRETE 540 (+ 60 cornice = 600) from the wall faces, porch 650 (+ 60 = 710) from the column centres
     dimLine(g, P(map.mx(14), 4.5), P(map.mx(14) + 0.54, 4.5), '540 BT', [0, 0]); dimLine(g, P(map.mx(14) + 0.54, 4.5), P(map.mx(14) + 0.6, 4.5), '60', [0, -26]);
-    dimLine(g, P(map.mx(PORCH_COL), 2.5), P(map.mx(PORCH_COL) - PORCH_EAVE + 0.06, 2.5), mm(PORCH_EAVE - 0.06) + ' BT', [0, 0]);
+    dimLine(g, P(map.mx(PORCH_COL), 2.5), P(map.mx(PORCH_COL) - PORCH_FRONT + 0.06, 2.5), mm(PORCH_FRONT - 0.06) + ' BT', [0, 0]);
     dimLine(g, P(6.0, map.mz(0)), P(6.0, map.mz(0) - 0.54), '540 BT', [0, 0]); dimLine(g, P(6.0, map.mz(9.0)), P(6.0, map.mz(9.0) + 0.54), '540 BT', [0, 0]);
     // standard dimension chains along the slab edges (every slab edge coordinate), north side and east side
     { const u = (v: number[]) => v.sort((a, b) => a - b).filter((x, i, a) => i === 0 || x - a[i - 1] > 0.04);
@@ -1204,9 +1193,15 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
     const lx = planBox.X + planBox.W + 50, lw = PW - M - 30 - lx; let ly = t + 40;
     heading(g, 'ĐIỂM GIAO 3 MÁI', lx, ly);
     ly = table(g, lx, ly + 24, [{ t: 'Điểm', w: 60 }, { t: 'Giao giữa', w: 250 }, { t: 'X', w: 80, right: true }, { t: 'Z', w: 80, right: true }, { t: 'Cao độ', w: 100, right: true }], [
-      ['J', 'Mái chính · mái thờ · mái sảnh', (xJ - map.mx(THO_X)).toFixed(2), zJ.toFixed(2), level(hJ)], ['J2', 'Đầu máng ngang (hip mái thờ)', (xJ2 - map.mx(THO_X)).toFixed(2), zJ.toFixed(2), level(hJ)],
-      ['T', 'Nóc mái thờ chạm mái chính', (xRT - map.mx(THO_X)).toFixed(2), zRT.toFixed(2), level(hRT)], ['S', 'Nóc mái sảnh chạm mái chính', (xRP - map.mx(THO_X)).toFixed(2), zRP.toFixed(2), level(hRP)]], 30, 14) + 16;
-    ly = noteLines(g, lx, ly + 8, lw, [`Mái sảnh thấp hơn ${mm(rM.E - rP.E)}: mép ngói sảnh ${level(rP.E)}, mái chính / thờ ${level(rM.E)}.`,
+      ...(tuck ? [['J', 'Nóc sảnh chạm mái chính (2 mặt sảnh + mặt mái chính)', (xJ - map.mx(THO_X)).toFixed(2), zJ.toFixed(2), level(hJ)],
+        ['JN', 'Máng sảnh–mái chính (bắc) ra mép mái', (rM.X0 - map.mx(THO_X)).toFixed(2), zNP.toFixed(2), level(rM.E)], ['JS', 'Máng sảnh–mái chính (nam) ra mép mái', (rM.X0 - map.mx(THO_X)).toFixed(2), zSP.toFixed(2), level(rM.E)]]
+        : [['J', 'Mái chính · mái thờ · mái sảnh', (xJ - map.mx(THO_X)).toFixed(2), zJ.toFixed(2), level(hJ)], ['J2', 'Đầu máng ngang (hip mái thờ)', (xJ2 - map.mx(THO_X)).toFixed(2), zJ.toFixed(2), level(hJ)],
+          ['S', 'Nóc mái sảnh chạm mái chính', (xRP - map.mx(THO_X)).toFixed(2), zRP.toFixed(2), level(hRP)]]),
+      ['T', 'Nóc mái thờ chạm mái chính', (xRT - map.mx(THO_X)).toFixed(2), zRT.toFixed(2), level(hRT)]], 30, 14) + 16;
+    ly = noteLines(g, lx, ly + 8, lw, tuck ? [`Mái sảnh thấp hơn ${mm(rM.E - rP.E)}: mép ngói sảnh ${level(rP.E)}, mái chính / thờ ${level(rM.E)}.`,
+      'Cột hiên trên trục riêng (cách nhau 3840, cân cửa chính): mái sảnh', `hẹp lại, mép bắc ${level(rP.E)} ở mặt tường thờ, LUỒN DƯỚI mái đua phòng thờ`,
+      '→ không giao mái thờ, không còn máng nằm ngang.', 'Mái sảnh chỉ giao mái chính: 2 máng xối J–JN, J–JS chạy ra mép mái chính,', 'nước xuống ống Ø90 trong cột.',
+      'Mép bắc mái sảnh sát tường thờ: máng xối inox dọc mép, tôn diềm bẻ', 'lên tường 150, dốc về ống thoát Ø90 trong cột hiên bắc.', 'X tính từ mặt ngoài tường phòng thờ, Z từ mặt tường mặt tiền (m).'] : [`Mái sảnh thấp hơn ${mm(rM.E - rP.E)}: mép ngói sảnh ${level(rP.E)}, mái chính / thờ ${level(rM.E)}.`,
       `Mái sảnh và mái thờ dốc đối nhau nên giao thành đường NẰM NGANG`, `J2–J dài ${mm(xJ - xJ2)} ở cao độ ${level(hJ)} (= phần thờ nhô ra khỏi mép mái chính,`,
       'không đổi khi hạ sảnh): làm máng hộp inox 400, tự tạo dốc 1 % về ống', 'thoát Ø90 trong cột hiên.', `J cách mép ngói mái chính ${mm(xJ - rM.X0)}, cao hơn sàn mái ${mm(hJ - rM.E)}: vừa đủ`,
       'cầu phong 40×80 + li tô 30×30 — không hạ sảnh thêm (J sẽ chạm sàn).', 'X tính từ mặt ngoài tường phòng thờ, Z từ mặt tường mặt tiền (m).'], 15, 23) + 14;
