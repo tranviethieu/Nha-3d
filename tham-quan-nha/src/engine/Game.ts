@@ -17,6 +17,8 @@ export interface HudState {
   roofOn: boolean;
   /** the WC slab / storage-loft floor ("mái kho") shown */
   loftOn: boolean;
+  /** roof tiles shown (off: only the poured BTCT roof, with its levels) */
+  tilesOn: boolean;
   rackDown: boolean;
   anyDoorClosed: boolean;
   anyWindowClosed: boolean;
@@ -81,6 +83,7 @@ export class Game {
   private roofOn = false;
   /** WC slab at +2.4 ("mái kho"): shown unless hidden to look down into the WCs (overview only) */
   private loftOn = true;
+  private tilesOn = true;
   private savedOverview: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
 
   // player (tour)
@@ -157,7 +160,7 @@ export class Game {
     if (this.lying) this.standUp();
     const keepDoors = this.house.doors.map(d => d.open), keepWins = this.house.windows.map(w => w.open);
     this.disposeTree(this.house.root); this.house.root.removeFromParent();
-    this.disposeTree(this.dims.group); this.dims.group.removeFromParent();
+    this.disposeTree(this.dims.group); this.dims.group.removeFromParent(); this.disposeTree(this.dims.slab); this.dims.slab.removeFromParent();
     this.map = new PlanMap(layout);
     this.house = buildHouse(this.scene, this.map, layout); setRoomMap(this.map, this.house.mirrorZ);
     this.house.doors.forEach((d, i) => { if (keepDoors[i]) { d.open = true; d.t = d.o; d.g.rotation.y = d.o; } });
@@ -238,9 +241,9 @@ export class Game {
    *  frame in world metres; `clipY` cuts everything above that height (floor plans); `structure` shows the frame
    *  with the house ghosted. Labels, dimension overlays, the character and fog are hidden while rendering. */
   snapshot(v: { pos: V3; target: V3; up?: V3; half?: [number, number]; fov?: number }, o: { w: number; h: number; roof: boolean; structure?: boolean; pipes?: boolean; clipY?: number; clip?: [number, number, number, number]; labels?: boolean }): string {
-    const h = this.house, keep = { roof: h.roof.visible, labels: h.labels.map(s => s.visible), dims: this.dims.group.visible, hero: this.hero.root.visible,
+    const h = this.house, keep = { roof: h.roof.visible, tiles: h.roofTiles.visible, slab: this.dims.slab.visible, labels: h.labels.map(s => s.visible), dims: this.dims.group.visible, hero: this.hero.root.visible,
       shadow: this.hero.shadow.visible, marker: this.marker.visible, fog: this.scene.fog, bg: (this.scene.background as THREE.Color).clone(), struct: this.structOn, pipes: this.pipesOn, ratio: this.renderer.getPixelRatio() };
-    h.roof.visible = o.roof; h.labels.forEach(s => { s.visible = !!o.labels; }); this.dims.group.visible = false;
+    h.roof.visible = o.roof; h.roofTiles.visible = true; this.dims.slab.visible = false; h.labels.forEach(s => { s.visible = !!o.labels; }); this.dims.group.visible = false;
     this.hero.root.visible = this.hero.shadow.visible = this.marker.visible = false;
     this.scene.fog = null; (this.scene.background as THREE.Color).set(0xffffff);
     if (!!o.structure !== this.structOn || !!o.pipes !== this.pipesOn) { this.structOn = !!o.structure; this.pipesOn = !!o.pipes; this.applyStructure(); }
@@ -254,7 +257,7 @@ export class Game {
     this.renderer.render(this.scene, cam);
     const url = this.renderer.domElement.toDataURL('image/png');
     this.renderer.clippingPlanes = [];
-    h.roof.visible = keep.roof; h.labels.forEach((s, i) => { s.visible = keep.labels[i]; }); this.dims.group.visible = keep.dims;
+    h.roof.visible = keep.roof; h.roofTiles.visible = keep.tiles; this.dims.slab.visible = keep.slab; h.labels.forEach((s, i) => { s.visible = keep.labels[i]; }); this.dims.group.visible = keep.dims;
     this.hero.root.visible = keep.hero; this.hero.shadow.visible = keep.shadow; this.marker.visible = keep.marker;
     this.scene.fog = keep.fog; (this.scene.background as THREE.Color).copy(keep.bg);
     if (keep.struct !== this.structOn || keep.pipes !== this.pipesOn) { this.structOn = keep.struct; this.pipesOn = keep.pipes; this.applyStructure(); }
@@ -332,6 +335,8 @@ export class Game {
     this.camera.position.set(...p); this.controls.target.set(...tg); this.controls.update();
   }
   setRoof = (on: boolean) => { this.roofOn = on; };
+  /** Hide / show the tile layer: off leaves the poured BTCT roof (slabs, eaves, cornices) with its level dimensions. */
+  toggleTiles = () => { this.tilesOn = !this.tilesOn; if (!this.tilesOn) this.setRoof(true); this.onToast(this.tilesOn ? 'Đã hiện mái ngói' : 'Đã ẩn mái ngói — còn mái đổ BTCT, có cao độ sàn mái'); };
   toggleLoft = () => { this.loftOn = !this.loftOn; this.onToast(this.loftOn ? 'Đã hiện mái kho (trần WC)' : 'Đã ẩn mái kho (trần WC)'); };
   toggleRoof = () => this.setRoof(!this.roofOn);
   viewWC = () => {
@@ -627,6 +632,8 @@ export class Game {
     let room: string | null = null, n: Interactable | null = null;
     if (this.mode === 'overview') {
       h.roof.visible = this.roofOn && !this.structOn && !this.pipesOn;
+      h.roofTiles.visible = this.tilesOn;
+      this.dims.slab.visible = !this.tilesOn && h.roof.visible;
       h.loft.visible = this.loftOn;
       h.labels.forEach(s => { s.visible = !this.roofOn && !this.dimsOn; });
       this.dims.group.visible = this.dimsOn && !this.roofOn;
@@ -636,6 +643,7 @@ export class Game {
       this.updatePlayer(dt, now);
       room = roomAt(this.p.x, this.p.z);
       h.roof.visible = this.roofMode === 'on' || (this.roofMode === 'auto' && !room && !this.firstPerson && !this.aerial);
+      h.roofTiles.visible = this.tilesOn; this.dims.slab.visible = !this.tilesOn && h.roof.visible;
       h.loft.visible = true;
       h.labels.forEach(s => { s.visible = false; });
       // while touring, only annotate the room you are in (or the outside dimensions in the yard)
@@ -647,7 +655,7 @@ export class Game {
     }
 
     const hud: HudState = {
-      mode: this.mode, roofOn: this.roofOn, loftOn: this.loftOn, rackDown: this.rackDown,
+      mode: this.mode, roofOn: this.roofOn, loftOn: this.loftOn, tilesOn: this.tilesOn, rackDown: this.rackDown,
       anyDoorClosed: h.doors.some(d => !d.open), anyWindowClosed: h.windows.some(w => !w.open), anyWardrobeClosed: h.wardrobes.some(w => !w.open), dimsOn: this.dimsOn,
       room: room ?? (this.mode === 'tour' && this.p.z < -4.5 && this.p.z > -6.1 && this.p.x > -8.3 && this.p.x < this.map.mx(14.6) - 7 ? 'Lối đi bên hông' : 'Sân vườn'), prompt: this.mode === 'tour' ? this.promptFor(n) : null,
       firstPerson: this.firstPerson, aerial: this.aerial, roofMode: this.roofMode, lying: this.lying?.kind === 'lie', sitting: this.lying?.kind === 'sit',

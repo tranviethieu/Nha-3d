@@ -40,6 +40,8 @@ export interface House {
   labels: THREE.Sprite[];
   clickables: THREE.Object3D[];
   roof: THREE.Group;
+  /** the tile layer inside `roof` (hidden to show the poured BTCT roof alone) */
+  roofTiles: THREE.Group;
   /** The WC slab at +2.4 (WC ceiling / storage-loft floor) and the boxes on it, hidden on its own ("mái kho"). */
   loft: THREE.Group;
   rack: { group: THREE.Group; armL: THREE.Mesh; armR: THREE.Mesh };
@@ -118,12 +120,12 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
   /** true while building with coordinates that are already edited (no mapping in box()). */
   let noMap = false;
   const add = (o: THREE.Object3D) => (cur || scene).add(o);
-  const H = 4.2; // walls run up under the roof; the eave line (wall height outside) is E1
   // eave heights: main roof, ancestor-room roof, porch roof. All equal (as in the client's reference photo) so the
   // white fascia and the mouldings run in one straight line from the front of the porch to the back.
   // eaves, as in the owner's reference section 1-1: main roof on the walls / roof slab at WALL_H (+3.900,
   // owner's choice). The ancestor-room roof joins it as an L at the same eave; only the porch roof steps down PORCH_DROP (+3.220)
   const E1=WALL_H,E2=E1,E3=WALL_H-PORCH_DROP;   // owner's choice: walls 3.9 m (was 4.1), porch eave 3.22
+  const H=E1; // walls stop at the roof slab top (they used to run to a fixed 4.2, which poked 0.3 above the slab at 3.9 m)
   const PC=E3-0.5; // porch column top / underside of the porch beam (2.72)
   // Roof surface height over an EDITED plan point (the highest roof covering it, as rendered: the porch roof is
   // clipped over the house, the ancestor-room roof east of where it runs under the main roof); -Infinity if none.
@@ -854,6 +856,9 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
   ([['Sảnh',-0.2,2.5],['Phòng khách',3.6,2.8],['Bếp + ăn',8.0,3.9],['P. ngủ 3',11.9,2.7],['Hành lang',12.0,4.5],['P. thờ',1.4,7.0],['P. ngủ 1',4.5,6.3],['P. ngủ 2',8.55,6.3],['Lavabo',12.4,5.6],['WC1',11.64,7.3],['WC2',13.18,7.3],] as [string,number,number][]).forEach(l=>label(l[0],l[1],l[2]));
   const siteLabels=[label('Lối đi',7.6,-0.75),label('Mương',7.6,-2.55)];
   const roofG=new THREE.Group();scene.add(roofG);
+  // the tile layer (ngói, caps, finials, valley gutters, funnels) in its own group, so the poured BTCT roof (slabs, eave
+  // slabs, cornices, flat roof) can be shown alone (owner: "ẩn mái ngói")
+  const tileG=new THREE.Group();roofG.add(tileG);
   // the WC slab at +2.4 (the WC ceiling, the storage loft's floor, "mái kho") with the boxes on it: its own group,
   // hidden on its own to look down into the WCs
   const loftG=new THREE.Group();scene.add(loftG);
@@ -880,7 +885,7 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
   const capMat=M(roofCol.clone().multiplyScalar(0.72).getHex()); // ridge caps a shade darker than the tiles
   function cap(a:number[],b:number[],cm:THREE.Material=capMat){const A=new THREE.Vector3(a[0],a[1]+0.05,a[2]),B=new THREE.Vector3(b[0],b[1]+0.05,b[2]);const len=A.distanceTo(B);
   const c=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,len,8),cm);c.position.copy(A).add(B).multiplyScalar(0.5);
-  c.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),B.clone().sub(A).normalize());roofG.add(c);}
+  c.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),B.clone().sub(A).normalize());tileG.add(c);}
   /** capTo: stop the ridge cap at this plan x (where the ridge disappears under the main roof). */
   /** dSkip: plan distance along the (x0, z1) hip from its eave corner where its cap starts (an L wing covers the rest) */
   function hip(x0:number,x1:number,z0:number,z1:number,hl:boolean,hr:boolean,E:number,t:number,mat?:THREE.Material,lmat?:THREE.LineBasicMaterial,capTo=Infinity,cm:THREE.Material=capMat,dSkip=0){const zm=(z0+z1)/2,half=(z1-z0)/2,r=E+half*t,L=hl?x0+half:x0,R=hr?x1-half:x1;
@@ -893,7 +898,7 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
   for(let f=0;f<6;f++){for(let k=0;k<3;k++){const o=(f*3+k)*3,px=tri[o],pz=tri[o+2];
     const [u,v]=f<2?[px,pz-Z0]:f<4?[-px,Z1-pz]:f===4?[-pz,px-X0]:[pz,X1-px];uv.push(u/TW,v*sl/TH);}}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(tri,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();
-  roofG.add(new THREE.Mesh(g,mat||roofMat));roofG.add(new THREE.LineSegments(new THREE.EdgesGeometry(g,20),lmat||roofLine));
+  tileG.add(new THREE.Mesh(g,mat||roofMat));tileG.add(new THREE.LineSegments(new THREE.EdgesGeometry(g,20),lmat||roofLine));
   cap(RL,capTo<R?P(Math.max(L,capTo),r,zm):RR,cm);if(hl){cap(A,RL,cm);const f=Math.min(1,dSkip/half);cap(D.map((v,i)=>v+(RL[i]-v)*f),RL,cm);}if(hr){cap(B,RR,cm);cap(C,RR,cm);}
   return {L,R,r,zm};}
   // main roof minus the flat-roof corner (clipped where x > FX and z > FZ)
@@ -934,7 +939,7 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
         const v=(a:number,y:number)=>alongZ?[FX-7,y,a-4.5]:[a-7,y,FZ-4.5];
         pos.push(...v(p,E1),...v(q,E1),...v(q,hq),...v(p,E1),...v(q,hq),...v(p,hp));}
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();
-      roofG.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:map.color('wall'),roughness:0.85,side:THREE.DoubleSide})));};
+      tileG.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:map.color('wall'),roughness:0.85,side:THREE.DoubleSide})));};   // the hip roof's cut face: part of the tile roof
     gable(true);gable(false);
     // the tank (over the WC block, lying along x) on a 1.55 m steel stand, so it sits above the solar heater it feeds
     const tx=(mx(TANK.x0)+mx(TANK.x1))/2-7,tz=mz(TANK.z)-4.5,R=0.57,TL=1.75,cy=TANK.bottom+R;
@@ -974,9 +979,9 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
   const porchLamp=new THREE.MeshBasicMaterial({color:0xd8d4c8});porchLamp.userData.off=0xd8d4c8; // the big porch ceiling light, its own switch (OUT_PORCH)
   box(-0.15-PO/2,2.2,0.25-PO/2,2.75,E3-0.15,E3-0.14,porchLamp,false,null,roofG);
   const finMat=capMat;
-  function finial(x:number,y:number,z:number,h:number){const s=new THREE.Mesh(new THREE.SphereGeometry(0.14,16,12),finMat);s.position.set(x-7,y+0.17,z-4.5);roofG.add(s);
-  const s2=new THREE.Mesh(new THREE.SphereGeometry(0.09,16,12),finMat);s2.position.set(x-7,y+0.42,z-4.5);roofG.add(s2);
-  const c=new THREE.Mesh(new THREE.ConeGeometry(0.035,h,10),finMat);c.position.set(x-7,y+0.5+h/2,z-4.5);roofG.add(c);}
+  function finial(x:number,y:number,z:number,h:number){const s=new THREE.Mesh(new THREE.SphereGeometry(0.14,16,12),finMat);s.position.set(x-7,y+0.17,z-4.5);tileG.add(s);
+  const s2=new THREE.Mesh(new THREE.SphereGeometry(0.09,16,12),finMat);s2.position.set(x-7,y+0.42,z-4.5);tileG.add(s2);
+  const c=new THREE.Mesh(new THREE.ConeGeometry(0.035,h,10),finMat);c.position.set(x-7,y+0.5+h/2,z-4.5);tileG.add(c);}
   finial(main.L,main.r,main.zm,1.0);finial(main.R,main.r,main.zm,1.0);finial(tho.L,tho.r,tho.zm,0.8);finial(sanh.L,sanh.r,sanh.zm,0.7);
   
   // ---- outdoor lights (Bật đèn): eave downlights with a cone of light washed on the wall below, wall sconces
@@ -1360,7 +1365,7 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
     {const gm=new THREE.MeshStandardMaterial({color:0xa9b1b8,metalness:0.6,roughness:0.35}),geo=new THREE.BoxGeometry(0.11,0.02,0.11);
       const im=new THREE.InstancedMesh(geo,gm,Math.max(1,gutter.length)),o=new THREE.Object3D();
       gutter.forEach(([x,y,z],i)=>{o.position.set(x-7,y+0.035,z-4.5);o.rotation.set(0,Math.PI/4,0);o.updateMatrix();im.setMatrixAt(i,o.matrix);});
-      im.count=gutter.length;roofG.add(im);}
+      im.count=gutter.length;tileG.add(im);}
   }
   // ---- water supply / drainage (plumbing.ts): pipes in a hidden group shown by the "Ống nước" button (house
   // ghosted); the technical shaft box and the floor drains are real fittings, always shown.
@@ -1387,7 +1392,7 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
       for(const [ox,oy,oz] of rainOut){
         const c=structure.cols.reduce((b,q)=>Math.hypot(q.x-ox,q.z-oz)<Math.hypot(b.x-ox,b.z-oz)?q:b,structure.cols[0]);
         const V=(x:number,y:number,z:number)=>new THREE.Vector3(x-7,y,z-4.5);
-        const f=new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.05,0.12,16,1,true),steel);f.position.copy(V(ox,oy-0.02,oz));roofG.add(f);
+        const f=new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.05,0.12,16,1,true),steel);f.position.copy(V(ox,oy-0.02,oz));tileG.add(f);
         const yTop=oy-0.1,yRun=Math.min(yTop,E3)-0.05,yLow=GROUND-0.45;
         const pit=[[0,0.65],[0,-0.65],[-0.65,0],[0.65,0]].map(([dx,dz])=>[c.x+dx,c.z+dz]).find(([x,z])=>!blocked(x,z))??[c.x,c.z+0.65];
         const pts=[V(ox,yTop,oz),V(c.x,yRun,c.z),V(c.x,yLow,c.z),V(pit[0],yLow,pit[1])];
@@ -1489,5 +1494,5 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
   }
   scene.updateMatrixWorld(true);
   const rb=new THREE.Box3().setFromObject(rackG),rc=rb.getCenter(new THREE.Vector3());
-  return { roofFrame, solids, floors, tiles, occluders, doors, wcDoors, windows, wardrobes, beds, seats, labels, clickables, roof: roofG, loft: loftG, rack: { group: rackG, armL, armR }, rackPos: [rc.x, rc.z], root, objects, mirrorZ, lights, tvScreen, structure, pipes: pipeG, walls: WALLS, switches };
+  return { roofFrame, solids, floors, tiles, occluders, doors, wcDoors, windows, wardrobes, beds, seats, labels, clickables, roof: roofG, roofTiles: tileG, loft: loftG, rack: { group: rackG, armL, armR }, rackPos: [rc.x, rc.z], root, objects, mirrorZ, lights, tvScreen, structure, pipes: pipeG, walls: WALLS, switches };
 }

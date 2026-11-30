@@ -86,6 +86,8 @@ function dimension(ax: number, az: number, bx: number, bz: number, text: string,
 
 export interface Dimensions {
   group: THREE.Group;
+  /** heights of the poured BTCT roof, shown with the tiles hidden */
+  slab: THREE.Group;
   /** One group per room, keyed by the rooms.ts name. */
   rooms: Map<string, THREE.Group>;
   exterior: THREE.Group;
@@ -153,8 +155,21 @@ export function buildDimensions(scene: THREE.Scene, map: PlanMap = new PlanMap()
     const site = new Set<THREE.Object3D>(); pathDim.traverse(o => site.add(o));
     group.traverse(o => { if (((o as THREE.Mesh).isMesh || (o as THREE.Sprite).isSprite) && !site.has(o)) o.position.z = mirrorZ - o.position.z; });
   }
+  // the poured roof (owner: "ẩn mái ngói" shows the BTCT slabs with their levels): slab tops, the porch step-down,
+  // the flat-roof slab, and the eave overhang (concrete 540 + 60 cornice)
+  const slab = new THREE.Group(); slab.visible = false;
+  { const PE = WALL_H - PORCH_DROP;
+    slab.add(vDimension(HW + 0.9, -0.9, 0, WALL_H - 0.1, [{ text: `Đáy sàn mái +${(WALL_H - 0.1).toFixed(3)}`, px: 40, weight: 700 }, { text: 'tường + dầm giằng 220×300', px: 30 }], 1.3));
+    slab.add(vDimension(HW + 0.9, -0.9, WALL_H - 0.1, WALL_H, [{ text: `Sàn mái BTCT dày 100 · mặt +${WALL_H.toFixed(3)}`, px: 40, weight: 800 }], 1.6));
+    slab.add(vDimension(HW + 0.6, HD - 0.6, WALL_H - 0.12, WALL_H, [{ text: `Mái bằng (téc) dày 120 · +${WALL_H.toFixed(3)}`, px: 40, weight: 800 }], 1.6));
+    slab.add(vDimension(map.mx(PORCH_COL) - 1.0, (0.11 + PORCH_NZ) / 2, 0, PE, [{ text: `Sàn sảnh BTCT 100 · mặt +${PE.toFixed(3)}`, px: 40, weight: 800 }, { text: `thụt ${Math.round(PORCH_DROP * 1000)} so với sàn mái chính`, px: 30 }], 1.6));
+    slab.add(vDimension(map.mx(1.0) - 0.15, -0.75, PE, WALL_H, [{ text: `Bậc sàn ${Math.round(PORCH_DROP * 1000)}`, px: 40, weight: 700 }], 0.9));
+    const yS = WALL_H + 0.03, xm = map.mx(6.0);
+    slab.add(dimension(xm, 0, xm, -0.54, '540 BT', yS, 0.42)); slab.add(dimension(xm + 0.6, -0.54, xm + 0.6, -0.6, '60 phào', yS, 0.42)); }
+  if (mirrorZ !== null) slab.traverse(o => { if ((o as THREE.Mesh).isMesh || (o as THREE.Sprite).isSprite) o.position.z = mirrorZ - o.position.z; });
+  scene.add(slab);
   scene.add(group);
-  return { group, rooms, exterior };
+  return { group, rooms, exterior, slab };
 }
 
 /** Turn every card (in 90° steps) so its text is upright for a camera looking along `fwd`. */
