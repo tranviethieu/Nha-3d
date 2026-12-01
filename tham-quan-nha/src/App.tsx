@@ -59,6 +59,7 @@ export default function App() {
 
   useEffect(() => {
     const game = new Game(viewRef.current!, mapRef.current!, setHud, text => setToast({ text, id: Date.now() }));
+    if (import.meta.env.DEV) (window as unknown as { __game?: Game }).__game = game;   // dev only: lets a headless browser build the drawing set
     gameRef.current = game;
     if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game; // for debugging in the console
     if (dbConfigured) {
@@ -121,6 +122,18 @@ export default function App() {
     catch (e) { say('Không xuất được PDF: ' + (e as Error).message); }
     finally { setPdfBusy(false); }
   };
+  // "Bản vẽ KT": the black-and-white architectural set (plans, elevations, sections, details), same code gate
+  const exportCad = async (x: Game, part: 'all' | 'dn' = 'all') => {
+    if (pdfBusy) return;
+    const say = (text: string) => setToast({ text, id: Date.now() });
+    const code = window.prompt('Nhập mã để xuất bản vẽ kỹ thuật:');
+    if (code === null) return;
+    if (code.trim() !== PDF_CODE) { say('Sai mã — không xuất bản vẽ'); return; }
+    setPdfBusy(true);
+    try { const { exportCadPdf } = await import('./engine/exportCad'); await exportCadPdf(x, say, part); say(part === 'dn' ? 'Đã xuất bản vẽ điện nước (PDF)' : 'Đã xuất bản vẽ kiến trúc + kết cấu (PDF)'); }
+    catch (e) { say('Không xuất được bản vẽ: ' + (e as Error).message); }
+    finally { setPdfBusy(false); }
+  };
 
   // overview bar: the main actions, the rest under "Chi tiết"
   const overviewButtons = [
@@ -136,6 +149,8 @@ export default function App() {
     { icon: 'ti-door', label: hud?.anyDoorClosed === false ? 'Đóng tất cả cửa' : 'Mở tất cả cửa', run: (x: Game) => x.toggleAllDoors() },
     { icon: 'ti-ruler-measure', label: hud?.dimsOn ? 'Ẩn kích thước' : 'Hiện kích thước', run: (x: Game) => x.toggleDims() },
     { icon: 'ti-file-type-pdf', label: pdfBusy ? 'Đang xuất…' : 'Xuất PDF', run: (x: Game) => { void exportPdf(x); } },
+    { icon: 'ti-ruler-2', label: pdfBusy ? 'Đang xuất…' : 'Bản vẽ KT', run: (x: Game) => { void exportCad(x); } },
+    { icon: 'ti-plug', label: pdfBusy ? 'Đang xuất…' : 'Bản vẽ điện nước', run: (x: Game) => { void exportCad(x, 'dn'); } },
   ];
   const detailButtons = [
     { icon: 'ti-stack-2', label: hud?.padFooting ? 'Xem móng bè (hiện tại)' : 'Xem móng đơn cũ', run: (x: Game) => x.toggleFooting() },

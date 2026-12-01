@@ -2133,7 +2133,7 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
 }
 
 /** A minimal PDF: one A3 landscape page per canvas, each page a full-bleed JPEG image. */
-async function pdfFromCanvases(canvases: HTMLCanvasElement[]): Promise<Blob> {
+export async function pdfFromCanvases(canvases: HTMLCanvasElement[]): Promise<Blob> {
   const enc = new TextEncoder(), parts: (Uint8Array | string)[] = [], offsets: number[] = [];
   let pos = 0;
   const push = (p: Uint8Array | string) => { parts.push(p); pos += typeof p === 'string' ? enc.encode(p).length : p.length; };
