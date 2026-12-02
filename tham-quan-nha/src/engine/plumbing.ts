@@ -3,9 +3,10 @@ import { WALL_H } from './layout';
 // electrical layout). house.ts builds the pipes in 3D (shown with the "Ống nước" button, house ghosted) and
 // exportPdf.ts draws them on the plumbing sheets (KT-10 whole house, KT-10B WC block + floor-drain detail).
 //
-// Supply: the 1500 L tank on its 1.55 m stand on the flat WC roof feeds by gravity a cold main laid on the WC slab
-// (storage loft, +2.62) and in the ceiling void (+3.45) to the kitchen, plus the solar water heater (bình năng
-// lượng mặt trời) beside it, facing south. Hot water comes from either the solar heater or the 50 L electric heater
+// Supply: the 1500 L tank on its 1.55 m stand on the flat roof (cut into the middle of the west hip, over the
+// corridor door) feeds by gravity a riser through the Lavabo ceiling void into the WC loft (+2.62), a cold main on the
+// WC slab and in the ceiling void (+3.45) to the kitchen, plus the solar water heater (bình năng lượng mặt trời)
+// beside it, facing west. Hot water comes from either the solar heater or the 50 L electric heater
 // in WC2: each line has a ball valve (V1 solar, V2 electric) and they meet at one manifold just behind the loft
 // hatch (reachable from the Lavabo side), which feeds both showers, both lavabos and the kitchen sink.
 // Drainage: toilets (soil, Ø90) to the septic tank behind the house (its outflow to HG1); floor drains (each with an
@@ -18,22 +19,24 @@ export interface Pipe { kind: PipeKind; d: number; pts: [number, number, number]
 /** below-ground run of the clean-water drains (yard −0.76, 350 cover) */
 const GR = -1.11;
 const LOFT = 2.62, H1 = 2.78, H2 = 2.95, VOID = 3.45, VOIDH = 3.37, FL = -0.3;
-/** Roof equipment heights, from the flat roof at WALL_H: tank on its 1.55 m stand (bottom WALL_H + 1.35), solar-heater tank axis. */
-export const TANK = { x0: 11.43, x1: 13.19, z: 8.2, bottom: WALL_H + 1.35, label: 'Téc inox 1500 L (chân cao 1.55 m)' };
-export const SOLAR = { x0: 11.36, x1: 13.26, z0: 6.4, z1: 7.55, tankZ: 7.3, tankY: WALL_H + 1.0, label: 'Bình năng lượng mặt trời ~180 L (hướng Nam)' };
+/** Roof equipment on the flat roof (layout.ts FLAT_ROOF), from the slab at WALL_H. Tank: lying along z (axis at x, z0..z1),
+ *  Φ1140, its footprint x0..x1 × z0..z1, on a 1.55 m stand (bottom WALL_H + 1.35). Solar heater facing west: its tank
+ *  (axis x = tankX, along z0..z1) high on the east side, the vacuum tubes sloping down west to footX; footprint x0..x1. */
+export const TANK = { x: 11.95, x0: 11.38, x1: 12.52, z0: 3.725, z1: 5.475, bottom: WALL_H + 1.35, label: 'Téc inox 1500 L (chân cao 1.55 m)' };
+export const SOLAR = { x0: 12.72, x1: 14.1, z0: 3.65, z1: 5.55, tankX: 12.95, footX: 14.1, tankY: WALL_H + 1.0, label: 'Bình năng lượng mặt trời ~180 L (hướng Tây)' };
 
 export const PIPES: Pipe[] = [
   // ---- cold supply (PPR PN10) ----
-  { kind: 'cold', d: 32, note: 'ống đứng từ téc', pts: [[12.91, TANK.bottom, TANK.z], [12.91, LOFT, TANK.z], [12.91, LOFT, 7.55]] },
-  { kind: 'cold', d: 25, note: 'cấp lạnh vào bình NLMT', pts: [[11.55, TANK.bottom, TANK.z], [11.55, WALL_H + 0.65, TANK.z], [11.55, WALL_H + 0.65, SOLAR.tankZ], [11.55, WALL_H + 0.77, SOLAR.tankZ]] },
-  { kind: 'cold', d: 25, note: 'trục chính trên sàn gác WC', pts: [[12.91, LOFT, 7.55], [12.91, LOFT, 6.4], [10.9, LOFT, 6.4]] },
+  { kind: 'cold', d: 32, note: 'ống đứng từ téc (qua trần Lavabo vào gác WC)', pts: [[12.3, TANK.bottom, 5.3], [12.3, VOID, 5.3], [12.3, VOID, 6.4], [12.3, LOFT, 6.4]] },
+  { kind: 'cold', d: 25, note: 'cấp lạnh vào bình NLMT', pts: [[11.6, TANK.bottom, 3.85], [11.6, WALL_H + 0.65, 3.85], [SOLAR.tankX, WALL_H + 0.65, 3.85], [SOLAR.tankX, WALL_H + 0.77, 3.85]] },
+  { kind: 'cold', d: 25, note: 'trục chính trên sàn gác WC', pts: [[12.91, LOFT, 8.2], [12.91, LOFT, 6.4], [10.9, LOFT, 6.4]] },
   { kind: 'cold', d: 25, note: 'trục đi trần ra bếp', pts: [[11.0, LOFT, 6.4], [11.0, VOID, 6.4], [11.0, VOID, 4.5], [9.85, VOID, 4.5], [9.85, VOID, 1.62], [9.92, VOID, 1.62], [9.92, 0.55, 1.62]] },
   { kind: 'cold', d: 20, note: 'bồn cầu WC1', pts: [[10.9, LOFT, 6.4], [10.9, LOFT, 7.32], [10.9, 0.25, 7.32]] },
   { kind: 'cold', d: 20, note: 'sen WC1', pts: [[10.9, LOFT, 7.32], [10.9, LOFT, 8.1], [10.9, 1.0, 8.1]] },
   { kind: 'cold', d: 20, note: 'vòi đồng xả chậu WC1 (dưới sen)', pts: [[10.9, LOFT, 8.1], [10.9, LOFT, 8.3], [10.9, 0.55, 8.3]] },
   { kind: 'cold', d: 20, note: 'lavabo WC1', pts: [[10.9, LOFT, 6.4], [10.9, LOFT, 6.5], [10.9, 0.6, 6.5]] },
   { kind: 'cold', d: 20, note: 'lavabo', pts: [[11.0, VOID, 5.6], [10.86, VOID, 5.6], [10.86, 0.6, 5.6]] },
-  { kind: 'cold', d: 20, note: 'bồn cầu WC2', pts: [[12.91, LOFT, TANK.z], [12.91, LOFT, 8.7], [13.18, LOFT, 8.7], [13.18, 0.25, 8.7]] },
+  { kind: 'cold', d: 20, note: 'bồn cầu WC2', pts: [[12.91, LOFT, 8.2], [12.91, LOFT, 8.7], [13.18, LOFT, 8.7], [13.18, 0.25, 8.7]] },
   { kind: 'cold', d: 20, note: 'sen WC2', pts: [[12.91, LOFT, 6.4], [12.62, LOFT, 6.4], [12.62, LOFT, 6.97], [12.62, 1.0, 6.97]] },
   { kind: 'cold', d: 20, note: 'vòi đồng xả chậu WC2 (dưới sen)', pts: [[12.62, LOFT, 6.97], [12.62, LOFT, 7.2], [12.62, 0.55, 7.2]] },
   { kind: 'cold', d: 20, note: 'trục ra máy giặt', pts: [[12.91, LOFT, 6.4], [13.72, LOFT, 6.4]] },
@@ -41,7 +44,7 @@ export const PIPES: Pipe[] = [
   { kind: 'cold', d: 20, note: 'bình nóng lạnh WC2', pts: [[13.72, LOFT, 6.4], [13.72, LOFT, 7.25], [13.72, 1.65, 7.25]] },
   { kind: 'cold', d: 20, note: 'vòi tưới cây (tường hồi tây, ngoài WC2)', pts: [[13.72, LOFT, 7.25], [13.72, LOFT, 8.3], [13.72, 0.6, 8.3], [14.06, 0.6, 8.3]] },
   // ---- hot water (PPR PN20, insulated): two sources, one valve each, one manifold behind the loft hatch ----
-  { kind: 'hot', d: 25, note: 'nóng từ bình NLMT (qua van V1)', pts: [[13.15, WALL_H + 0.77, SOLAR.tankZ], [13.15, H1, SOLAR.tankZ], [13.15, H1, 6.6], [11.9, H1, 6.6]] },
+  { kind: 'hot', d: 25, note: 'nóng từ bình NLMT (qua van V1)', pts: [[SOLAR.tankX, WALL_H + 0.77, 5.3], [SOLAR.tankX, VOIDH, 5.3], [SOLAR.tankX, VOIDH, 6.6], [SOLAR.tankX, H1, 6.6], [11.9, H1, 6.6]] },
   { kind: 'hot', d: 25, note: 'nóng từ bình điện WC2 (qua van V2)', pts: [[13.72, 1.65, 7.57], [13.72, H1, 7.57], [13.72, H1, 6.75], [11.9, H1, 6.75], [11.9, H1, 6.6]] },
   { kind: 'hot', d: 25, note: 'cụm chia nóng', pts: [[11.9, H1, 6.6], [11.9, H2, 6.6]] },
   { kind: 'hot', d: 20, note: 'nóng → sen WC2', pts: [[11.9, H2, 6.6], [12.66, H2, 6.6], [12.66, H2, 6.83], [12.66, 1.0, 6.83]] },
@@ -65,21 +68,21 @@ export const PIPES: Pipe[] = [
   { kind: 'waste', d: 60, note: 'máy giặt', pts: [[13.6, 0.6, 5.46], [13.6, FL + 0.06, 5.46], [13.6, FL + 0.06, 5.95]] },
   { kind: 'waste', d: 60, note: 'chậu rửa bếp → hố ga HG2 → mương', pts: [[9.65, 0.55, 1.62], [9.65, FL, 1.62], [9.65, FL - 0.04, -0.7], [9.65, FL - 0.1, -2.3]] },
   // ---- vent stack: under the floor to the technical shaft in WC2's back corner, then straight up past the roof ----
-  { kind: 'vent', d: 60, note: 'thông hơi, ống đứng trong hộp kỹ thuật', pts: [[11.26, FL - 0.03, 8.66], [13.655, FL - 0.03, 8.66], [13.655, WALL_H + 0.6, 8.66]] },
+  { kind: 'vent', d: 60, note: 'thông hơi, ống đứng trong hộp kỹ thuật', pts: [[11.26, FL - 0.03, 8.66], [13.655, FL - 0.03, 8.66], [13.655, WALL_H + 1.2, 8.66]] },
   // ---- clean water (owner's choice): AC condensate in the walls, the flat roof + tank overflow down a column, each to
   // a pit; the roof valley gutters' downpipes (in the columns) are built from the roof in house.ts ----
   { kind: 'rain', d: 21, note: 'nước ngưng điều hoà PN1 (âm tường hậu)', pts: [[6.33, 2.72, 8.8], [6.33, 2.68, 8.9], [6.33, GR, 8.9], [6.33, GR, 9.55]] },
   { kind: 'rain', d: 21, note: 'nước ngưng điều hoà PN2 (âm tường hậu → HG1)', pts: [[10.65, 2.72, 8.8], [10.65, 2.68, 8.9], [10.65, GR, 8.9], [10.65, GR, 9.75], [10.77, GR, 9.75]] },
   { kind: 'rain', d: 21, note: 'nước ngưng điều hoà PN3 (âm tường hồi tây)', pts: [[13.8, 2.72, 2.32], [13.9, 2.68, 2.32], [13.9, GR, 2.32], [14.55, GR, 2.32]] },
-  { kind: 'rain', d: 34, note: 'ống tràn + xả cặn téc → phễu thu mái bằng', pts: [[13.19, TANK.bottom + 0.08, TANK.z], [13.4, TANK.bottom + 0.08, TANK.z], [13.4, WALL_H + 0.06, TANK.z], [13.4, WALL_H + 0.06, 9.35], [14.3, WALL_H + 0.06, 9.35]] },
-  { kind: 'rain', d: 90, note: 'thoát mái bằng: phễu thu → trong sàn → ống đứng trong cột (13.9, 8.9)', pts: [[14.35, WALL_H, 9.35], [14.35, WALL_H - 0.06, 9.35], [13.9, WALL_H - 0.06, 8.9], [13.9, GR, 8.9], [13.75, GR, 9.6]] },
+  { kind: 'rain', d: 34, note: 'ống tràn + xả cặn téc → phễu thu mái bằng', pts: [[TANK.x, TANK.bottom + 0.08, TANK.z1], [TANK.x, TANK.bottom + 0.08, 5.52], [TANK.x, WALL_H + 0.06, 5.52], [14.3, WALL_H + 0.06, 5.52]] },
+  { kind: 'rain', d: 90, note: 'thoát mái bằng: phễu thu → trong sàn → ống đứng trong cột (13.9, 5)', pts: [[14.35, WALL_H, 5.52], [14.35, WALL_H - 0.06, 5.52], [13.9, WALL_H - 0.06, 5.06], [13.9, GR, 5.06], [14.6, GR, 5.06]] },
 ];
 /** Flat roof drain (phễu thu mái bằng, the roof screeded 1 % to it) in the parapet corner. */
-export const ROOF_DRAIN = { x: 14.35, z: 9.35, label: 'Phễu thu mái bằng Ø90' };
+export const ROOF_DRAIN = { x: 14.35, z: 5.52, label: 'Phễu thu mái bằng Ø90' };
 /** Clean-water pits (hố thu, 400 with a grate) at the foot of the walls; PN2's condensate goes into HG1. top: grate
  *  level when not the yard (−0.76), e.g. on the raised west apron (−0.01). */
 export const RAIN_PITS: { x: number; z: number; label: string; top?: number }[] = [
-  { x: 6.33, z: 9.55, label: 'Hố thu nước ĐH PN1' }, { x: 14.55, z: 2.32, label: 'Hố thu nước ĐH PN3 (trên sân bê tông)', top: -0.01 }, { x: 13.75, z: 9.6, label: 'Hố thu mái bằng + téc' },
+  { x: 6.33, z: 9.55, label: 'Hố thu nước ĐH PN1' }, { x: 14.55, z: 2.32, label: 'Hố thu nước ĐH PN3 (trên sân bê tông)', top: -0.01 }, { x: 14.6, z: 5.06, label: 'Hố thu mái bằng + téc (trên sân bê tông)', top: -0.01 },
 ];
 
 /** Technical shaft: small tiled box in WC2's back corner by the outer wall, floor to the WC slab (vent continues up). */

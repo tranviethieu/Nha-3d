@@ -67,11 +67,19 @@ export const MAIN_TRANSOM = 0.52;
 /** Ancestor room (phòng thờ): no door; its wall to the living room is a wooden slatted partition (default plan
  *  coords) up to the ceiling, with an open passage [open] of height openH. Masonry only above the ceiling. */
 /** Outer face of the ancestor room's front wall (default plan x): 0.06 in front of the porch line x = 0, so the
- *  room is 2.41 m wide inside (THO_X + 0.2 .. 2.55): three 800 tiles + two 3 mm joints + ~2 mm at each wall. */
+ *  room is 2.30 m wide inside (THO_X + 0.2 .. 2.44; was 2.41, narrowed so PN1 is 14 m², owner's choice). */
 export const THO_X = -0.06;
 /** Wall height = top of the walls / roof slab / main and thờ eaves (owner's choice: 3.9 m), and how far the porch roof
  *  steps down below it (680: keeps the 3-roof junction 110 above the main slab, room for the steel frame). */
 export const WALL_H = 3.9, PORCH_DROP = 0.68;
+/** Flat roof (mái bằng) for the water tank + solar heater (owner's choice): a notch cut out of the middle of the main
+ *  roof's west hip, over the corridor door (d-hong) and the Lavabo, from x0 out to the west eave, z0..z1 (default plan
+ *  coords, centred on the ridge line z 4.5). The WC block is under the tiled roof again. */
+export const FLAT_ROOF = { x0: 11.1, z0: 2.9, z1: 5.7 };
+/** Roof access (owner's choice): a 0.6 m walkway strip along the notch's south side (z0 + 0.1 … WALK_Z1), reached by a steel
+ *  ladder on the west gable wall (z LADDER), leading to an access door (cửa thăm mái) into the roof space in the notch's
+ *  south gable wall (x HATCH, top HATCH_TOP above the slab). */
+export const ROOF_ACCESS = { WALK_Z1: 3.6, LADDER: [3.17, 3.58] as [number, number], HATCH: [11.25, 11.95] as [number, number], HATCH_TOP: 1.25 };
 /** Yard / side-path level, as in the owner's reference section 1-1: the floor (0) stands 0.76 above it, five risers
  *  (≈ 152) at every outside door. */
 export const GROUND = -0.76;
@@ -98,7 +106,7 @@ export const PORCH_SZ = 0.35;
 /** Porch column centre line: the two free columns stand on the stair cheek walls (bờ tường bậc tam cấp, top flush
  *  with the porch floor), beyond the 1.0 m floor's edge, after the owner's section 1-1 (anh-mai 09.50.57). */
 export const PORCH_COL = -0.625 - PORCH_OUT;
-export const THO_SCREEN = { x0: 1.2, x1: 2.55, z0: 4.95, z1: 5.05, top: 3.2, open: [1.42, 2.22] as [number, number], openH: 2.2 };
+export const THO_SCREEN = { x0: 1.2, x1: 2.44, z0: 4.95, z1: 5.05, top: 3.2, open: [1.42, 2.22] as [number, number], openH: 2.2 };
 // Door clear sizes on the Lỗ Ban 52.2 cm ruler (owner's request, every size in the middle of a good cung): leaves 2120
 // high (Quý nhân); main leaves 2120 wide (Quý nhân), its whole opening 2890 (Nhân lộc); bedroom / kitchen doors 810
 // (Nhân lộc), side door 800 (Nhân lộc), WC doors 740 (Thiên tài)
@@ -106,9 +114,9 @@ export const DOOR_SPECS: DoorSpec[] = [
   { id: 'd-main', label: 'Cửa chính D1 (gỗ óc chó, 3020 × 2640, thông thủy 2120 × 2120)', room: 'Phòng khách', axis: 'z', at: 1.1, hinge: 2.475, len: 2.12, cd: '+z', od: '-x', kind: 'main', h: 2.12 },
   { id: 'd-bep', label: 'Cửa bếp ra ngõ (mặt tiền)', room: 'Bếp + ăn', axis: 'x', at: 0.1, hinge: 6.16, len: 0.81, cd: '+x', od: '+z', kind: 'outer', h: 2.12 },
   { id: 'd-hong', label: 'Cửa hông (tường Tây)', room: 'Hành lang', axis: 'z', at: 13.9, hinge: 4.1, len: 0.8, cd: '+z', od: '-x', kind: 'outer', h: 2.12 },
-  { id: 'd-pn1', label: 'Cửa phòng ngủ 1', room: 'Phòng ngủ 1', axis: 'x', at: 5.0, hinge: 5.85, len: 0.81, cd: '-x', od: '+z', kind: 'inner', h: 2.12 },
-  { id: 'd-pn2', label: 'Cửa phòng ngủ 2', room: 'Phòng ngủ 2', axis: 'x', at: 5.0, hinge: 10.07, len: 0.81, cd: '-x', od: '+z', kind: 'inner', h: 2.12 },
-  { id: 'd-pn3', label: 'Cửa phòng ngủ 3', room: 'Phòng ngủ 3', axis: 'x', at: 4.0, hinge: 10.15, len: 0.81, cd: '+x', od: '-z', kind: 'inner', h: 2.12 },
+  { id: 'd-pn1', label: 'Cửa phòng ngủ 1', room: 'Phòng ngủ 1', axis: 'x', at: 5.0, hinge: 6.23, len: 0.9, cd: '-x', od: '+z', kind: 'inner', h: 2.12 },
+  { id: 'd-pn2', label: 'Cửa phòng ngủ 2', room: 'Phòng ngủ 2', axis: 'x', at: 5.0, hinge: 10.07, len: 0.9, cd: '-x', od: '+z', kind: 'inner', h: 2.12 },
+  { id: 'd-pn3', label: 'Cửa phòng ngủ 3', room: 'Phòng ngủ 3', axis: 'x', at: 4.0, hinge: 10.15, len: 0.9, cd: '+x', od: '-z', kind: 'inner', h: 2.12 },
   { id: 'd-wc1', label: 'Cửa WC1', room: 'WC1', axis: 'x', at: 6.1, hinge: 12.24, len: 0.74, cd: '-x', od: '+z', kind: 'wc', h: 2.12 },
   { id: 'd-wc2', label: 'Cửa WC2', room: 'WC2', axis: 'x', at: 6.1, hinge: 13.57, len: 0.74, cd: '-x', od: '+z', kind: 'wc', h: 2.12 },
 ];
@@ -163,9 +171,9 @@ export const ROOM_DIMS: RoomDim[] = [
   { room: 'Bếp + ăn', title: 'Bếp + ăn', rect: [5.95, 0.2, 9.95, 4.95], w: '3.95', d: '4.75', area: '18.76' },
   { room: 'Phòng ngủ 3', title: 'P. ngủ 3', rect: [10.05, 0.2, 13.8, 3.95], w: '3.75', d: '3.75', area: '14.06' },
   { room: 'Hành lang', title: 'Hành lang', rect: [10.05, 4.05, 13.8, 4.95], w: '3.75', d: '0.9', area: '≈3.38' },
-  { room: 'Phòng thờ', title: 'P. thờ', rect: [0.14, 5.05, 2.55, 8.8], w: '2.41', d: '3.75', area: '9.04' },
-  { room: 'Phòng ngủ 1', title: 'Phòng ngủ 1', rect: [2.71, 5.05, 6.5, 8.8], w: '3.79', d: '3.75', area: '14.21' },
-  { room: 'Phòng ngủ 2', title: 'Phòng ngủ 2', rect: [6.66, 5.05, 10.72, 8.8], w: '4.06', d: '3.75', area: '15.23' },
+  { room: 'Phòng thờ', title: 'P. thờ', rect: [0.14, 5.05, 2.44, 8.8], w: '2.30', d: '3.75', area: '8.63' },
+  { room: 'Phòng ngủ 1', title: 'Phòng ngủ 1', rect: [2.6, 5.05, 6.34, 8.8], w: '3.74', d: '3.75', area: '14.03' },
+  { room: 'Phòng ngủ 2', title: 'Phòng ngủ 2', rect: [6.5, 5.05, 10.72, 8.8], w: '4.22', d: '3.75', area: '15.83' },
   { room: 'Lavabo', title: 'Giặt + rửa', rect: [10.82, 5.05, 13.8, 6.05], w: '2.98', d: '1.0', area: '2.98' },
   { room: 'WC1', title: 'WC1', rect: [10.84, 6.17, 12.44, 8.78], w: '1.6', d: '2.61', area: '4.18' },
   { room: 'WC2', title: 'WC2', rect: [12.58, 6.17, 13.78, 8.78], w: '1.2', d: '2.61', area: '3.13' },
@@ -173,7 +181,7 @@ export const ROOM_DIMS: RoomDim[] = [
 
 // Rigid spans in default plan coords: wall thickness (walls running along z for X, along x for Z, incl. the WC
 // tile skins). Door and window openings are added per layout in PlanMap. Keep in sync with WALLS in house.ts.
-const WALL_RIGID_X: [number, number][] = [[THO_X, THO_X + 0.2], [1.0, 1.2], [2.55, 2.71], [6.5, 6.66], [9.95, 10.05], [10.72, 10.84], [12.44, 12.58], [13.78, 14]];
+const WALL_RIGID_X: [number, number][] = [[THO_X, THO_X + 0.2], [1.0, 1.2], [2.44, 2.6], [6.34, 6.5], [9.95, 10.05], [10.72, 10.84], [12.44, 12.58], [13.78, 14]];
 const WALL_RIGID_Z: [number, number][] = [[0, 0.2], [3.95, 4.05], [4.95, 5.05], [6.05, 6.17], [8.78, 9]];
 
 class Axis {

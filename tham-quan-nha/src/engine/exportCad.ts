@@ -5,9 +5,9 @@
 // in millimetres on A3 landscape; the app rasterises them at 300 dpi into a PDF (they also print as vectors).
 import type { Game } from './Game';
 import type { ObjInfo } from './house';
-import { GROUND, MAIN_SIDE, MAIN_TRANSOM, PORCH_COL, PORCH_DROP, PORCH_FLOOR, PORCH_NZ, PORCH_SZ, RISE, RISERS, ROOM_DIMS, THO_SCREEN, THO_X, WALL_H, type Dir } from './layout';
+import { FLAT_ROOF, ROOF_ACCESS, GROUND, MAIN_SIDE, MAIN_TRANSOM, PORCH_COL, PORCH_DROP, PORCH_FLOOR, PORCH_NZ, PORCH_SZ, RISE, RISERS, ROOM_DIMS, THO_SCREEN, THO_X, WALL_H, type Dir } from './layout';
 import { FLOOR_DRAINS, MANHOLES, PIPES, RAIN_PITS, ROOF_DRAIN, SEPTIC, SHAFT, SOLAR, TANK, TAPS, VALVES, type PipeKind } from './plumbing';
-import { CIRCUITS, ELEC, ELEC_NAMES, MAIN_BREAKER, SERVICE_IN, type ElecItem, type ElecKind } from './electrical';
+import { CIRCUITS, ELEC, ELEC_NAMES, LOCAL_BREAKERS, MAIN_BREAKER, SERVICE_IN, type ElecItem, type ElecKind } from './electrical';
 import { RAFT as RAFT_CFG, RAFT_RECTS, raftLayout } from './raft';
 
 type Pt = [number, number];
@@ -205,7 +205,7 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
   const d: Data = game.designData(), map = d.map, mx = map.mx, mz = map.mz;
   const E1 = WALL_H, E3 = WALL_H - PORCH_DROP, PC = E3 - 0.5, CEIL = 3.2, WC_CEIL = 2.4;
   const T = THO_SCREEN, SE = 1.0 - PORCH_FLOOR, SX0 = SE - RISERS * 0.3, S0 = PORCH_SZ + 0.4, S1 = PORCH_NZ - 0.4, CX0 = Math.min(SX0 - 0.05, PORCH_COL - 0.45);
-  const FX = mx(10.72), FZ = mz(6.05);
+  const FX = mx(FLAT_ROOF.x0), FZ = mz(FLAT_ROOF.z0), FZ1 = mz(FLAT_ROOF.z1);
   const meta: Meta = { project: 'NHÀ Ở GIA ĐÌNH 1 TẦNG', size: `${(map.houseW).toFixed(2).replace('.', ',')} × ${map.houseD.toFixed(2).replace('.', ',')} m`, date: new Date().toLocaleDateString('vi-VN'), total: 0, part: 'KIẾN TRÚC' };
   const mm = (v: number) => String(Math.round(v * 1000));
   const ER = (r: number[]): R4 => [mx(r[0]), mz(r[1]), mx(r[2]), mz(r[3])];
@@ -244,7 +244,7 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
   for (const r of RF.roofs) {
     const { X0, X1, Z0, Z1, E, t, hl, hr } = r, h = (Z1 - Z0) / 2, zm = (Z0 + Z1) / 2, L = hl ? X0 + h : X0, R = hr ? X1 - h : X1;
     const add = (poly: Pt[], a: number, b: number, c: number) => {
-      const parts = r.k === 'main' ? [clipHP(poly, q => FX - q[0]), clipHP(clipHP(poly, q => q[0] - FX), q => FZ - q[1])] : [poly];
+      const parts = r.k === 'main' ? [clipHP(poly, q => FX - q[0]), clipHP(clipHP(poly, q => q[0] - FX), q => FZ - q[1]), clipHP(clipHP(poly, q => q[0] - FX), q => q[1] - FZ1)] : [poly];
       for (const p of parts) if (p.length >= 3 && Math.abs(area(p)) > 1e-5) facets.push({ poly: p, a, b, c, key: `${a.toFixed(4)},${b.toFixed(4)},${c.toFixed(3)}`, roof: r.k });
     };
     add([[X0, Z0], [X1, Z0], [R, zm], [L, zm]], 0, t, E - t * Z0);
@@ -425,23 +425,27 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
   { const TI = 0.08;
     for (const r of RF.roofs) {
       const { X0, X1, Z0, Z1, E, hl, hr } = r, xe = hr ? X1 - TI : X1;
-      if (r.k === 'main') { corn(X0 + TI, Z0 + TI, X1 - TI, Z0 + TI + 0.06, E); corn(X0 + TI, Z1 - TI - 0.06, FX, Z1 - TI, E); corn(X1 - TI - 0.06, Z0 + TI, X1 - TI, FZ, E); corn(X0 + TI, Z0 + TI, X0 + TI + 0.06, mz(0.3), E); continue; }
+      if (r.k === 'main') { corn(X0 + TI, Z0 + TI, X1 - TI, Z0 + TI + 0.06, E); corn(X0 + TI, Z1 - TI - 0.06, X1 - TI, Z1 - TI, E); corn(X1 - TI - 0.06, Z0 + TI, X1 - TI, Z1 - TI, E); corn(X0 + TI, Z0 + TI, X0 + TI + 0.06, mz(0.3), E); continue; }
       if (r.k === 'tho') { corn(X0 + TI, Z0 + TI, X0 + TI + 0.06, Z1 - TI, E); corn(X0 + TI, Z1 - TI - 0.06, mx(1.0), Z1 - TI, E); corn(X0 + TI, Z0 + TI, mx(0.4), Z0 + TI + 0.06, E); continue; }
       if (hl) corn(X0 + TI, Z0 + TI, X0 + TI + 0.06, Z1 - TI, E);
       corn(X0 + TI, Z0 + TI, Math.min(xe, mx(1.0)), Z0 + TI + 0.06, E); corn(X0 + TI, Z1 - TI - 0.06, mx(THO_X - 0.6), Z1 - TI, E);
     }
-    const X1 = RM.X1, Z1 = RM.Z1;
-    boxF(FX, Z1 - 0.1, X1, Z1, E1 - 0.12, E1 + 0.3, { fill: '#fff', tag: 'roof' }); boxF(X1 - 0.1, FZ, X1, Z1 - 0.1, E1 - 0.12, E1 + 0.3, { fill: '#fff', tag: 'roof' });
+    // the flat-roof notch in the west hip (FLAT_ROOF): parapets on its three open sides, gables on the cut faces
+    const X1 = RM.X1;
+    boxF(X1 - 0.1, FZ, X1, FZ1, E1 - 0.12, E1 + 0.3, { fill: '#fff', tag: 'roof' }); boxF(FX, FZ, X1 - 0.1, FZ + 0.1, E1 - 0.12, E1 + 0.3, { fill: '#fff', tag: 'roof' }); boxF(FX, FZ1 - 0.1, X1 - 0.1, FZ1, E1 - 0.12, E1 + 0.3, { fill: '#fff', tag: 'roof' });
     const hR = (x: number, z: number) => E1 + Math.max(0, Math.min(x - RM.X0, z - RM.Z0, RM.Z1 - z, RM.X1 - x)) * RM.t;
-    const gz: P3[] = [[FX, E1, FZ], [X1, E1, FZ]]; for (let i = 40; i >= 0; i--) { const x = FX + (X1 - FX) * i / 40; gz.push([x, hR(x, FZ), FZ]); }
-    faces.push({ pts: gz, n: '+z', fill: '#fff', tag: 'roof', w: 0.25 });
-    const gx: P3[] = [[FX, E1, FZ], [FX, E1, Z1]]; for (let i = 40; i >= 0; i--) { const z = FZ + (Z1 - FZ) * i / 40; gx.push([FX, hR(FX, z), z]); }
+    for (const [zg, n] of [[FZ, '+z'], [FZ1, '-z']] as [number, Nrm][]) { const gz: P3[] = [[FX, E1, zg], [X1, E1, zg]]; for (let i = 40; i >= 0; i--) { const x = FX + (X1 - FX) * i / 40; gz.push([x, hR(x, zg), zg]); }
+      faces.push({ pts: gz, n, fill: '#fff', tag: 'roof', w: 0.25 }); }
+    const gx: P3[] = [[FX, E1, FZ], [FX, E1, FZ1]]; for (let i = 40; i >= 0; i--) { const z = FZ + (FZ1 - FZ) * i / 40; gx.push([FX, hR(FX, z), z]); }
     faces.push({ pts: gx, n: '+x', fill: '#fff', tag: 'roof', w: 0.25 });
-    // water tank (horizontal cylinder)
-    const tx0 = mx(TANK.x0), tx1 = mx(TANK.x1), tz = mz(TANK.z), r = 0.57, yb = TANK.bottom;
-    for (const [n, zf] of [['-z', tz - r], ['+z', tz + r]] as [Nrm, number][]) faces.push({ pts: [[tx0, yb, zf], [tx1, yb, zf], [tx1, yb + 2 * r, zf], [tx0, yb + 2 * r, zf]], n, fill: '#fff', tag: 'roof', w: 0.25, deco: (s, pr) => { for (const x of [tx0 + 0.15, tx1 - 0.15]) s.line(pr([x, yb, zf]), pr([x, yb + 2 * r, zf]), 0.1); } });
-    for (const [n, xf] of [['-x', tx0], ['+x', tx1]] as [Nrm, number][]) { const pts: P3[] = []; for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2; pts.push([xf, yb + r + Math.sin(a) * r, tz + Math.cos(a) * r]); } faces.push({ pts, n, fill: '#fff', tag: 'roof', w: 0.25 }); }
-    for (const x of [tx0 + 0.25, tx1 - 0.25]) for (const zz of [tz - 0.45, tz + 0.45]) boxF(x - 0.03, zz - 0.03, x + 0.03, zz + 0.03, E1, yb, { fill: '#fff', tag: 'roof', w: 0.15 });
+    // water tank (horizontal cylinder, lying along z)
+    const tz0 = mz(TANK.z0), tz1 = mz(TANK.z1), tx = mx(TANK.x), r = 0.57, yb = TANK.bottom;
+    for (const [n, xf] of [['-x', tx - r], ['+x', tx + r]] as [Nrm, number][]) faces.push({ pts: [[xf, yb, tz0], [xf, yb, tz1], [xf, yb + 2 * r, tz1], [xf, yb + 2 * r, tz0]], n, fill: '#fff', tag: 'roof', w: 0.25, deco: (s, pr) => { for (const z of [tz0 + 0.15, tz1 - 0.15]) s.line(pr([xf, yb, z]), pr([xf, yb + 2 * r, z]), 0.1); } });
+    for (const [n, zf] of [['-z', tz0], ['+z', tz1]] as [Nrm, number][]) { const pts: P3[] = []; for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2; pts.push([tx + Math.cos(a) * r, yb + r + Math.sin(a) * r, zf]); } faces.push({ pts, n, fill: '#fff', tag: 'roof', w: 0.25 }); }
+    for (const z of [tz0 + 0.075, tz1 - 0.075]) for (const xx of [tx - 0.55, tx + 0.55]) boxF(xx - 0.03, z - 0.03, xx + 0.03, z + 0.03, E1, yb, { fill: '#fff', tag: 'roof', w: 0.15 });
+    // solar heater (facing west): its tank along z, the tube panel sloping down west
+    { const sx = mx(SOLAR.tankX), fx = mx(SOLAR.footX), sz0 = mz(SOLAR.z0), sz1 = mz(SOLAR.z1), sy = SOLAR.tankY, fy = E1 + 0.35;
+      for (const [n, zf] of [['-z', sz0], ['+z', sz1]] as [Nrm, number][]) faces.push({ pts: [[sx - 0.235, sy - 0.235, zf], [sx + 0.12, sy - 0.12, zf], [fx, fy, zf], [fx, E1, zf], [sx - 0.235, E1, zf]], n, fill: '#fff', tag: 'roof', w: 0.2 }); }
   }
   // roof pieces as faces (always seen from the side)
   for (const pc of roofPieces) faces.push({ pts: pc.poly.map(q => [q[0], yOf(pc, q[0], q[1]), q[1]] as P3), n: 'up', fill: '#fff', tag: 'roof', noOutline: true,
@@ -527,8 +531,8 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
     if (id === 'ketBep') { s.poly([Q(7.89, 0.2), Q(9.95, 0.2), Q(9.95, 2.76), Q(9.35, 2.76), Q(9.35, 0.8), Q(7.89, 0.8)], { w: 0.2, fill: '#fff' });
       R(8.0, 0.26, 8.8, 0.72, 0.15); for (const [x, z] of [[8.2, 0.49], [8.6, 0.49]]) ell(x, z, 0.1, 0.1);
       R(9.42, 1.15, 9.88, 2.1, 0.15); R(9.47, 1.2, 9.83, 1.55, 0.12); R(9.47, 1.7, 9.83, 2.05, 0.12); label(''); return; }
-    if (id === 'giuong1') return bed(2.71, 5.05, 4.51, 7.05, [[4.51, 5.05, 4.96, 5.5]]);
-    if (id === 'giuong2') return bed(6.66, 5.05, 8.46, 7.05, [[8.46, 5.05, 8.91, 5.5]]);
+    if (id === 'giuong1') return bed(2.6, 5.05, 4.4, 7.05, [[4.4, 5.05, 4.85, 5.5]]);
+    if (id === 'giuong2') return bed(6.5, 5.05, 8.3, 7.05, [[8.3, 5.05, 8.75, 5.5]]);
     if (id === 'giuong3') return bed(12.0, 0.2, 13.8, 2.2, [[11.55, 0.2, 12.0, 0.65]]);
     if (id === 'sofa' || id.startsWith('gheDon')) {
       R(x0, z0, x1, z1, 0.2); R(...strip(0.2), 0.15);
@@ -706,14 +710,25 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
     const P = P75;
     for (const r of wallPieces) { const a = P(r[0], r[1]), b = P(r[2], r[3]); s.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), { w: 0.1, dash: '1 0.6' }); }
     // flat roof slab + parapet + tank
-    { const a = P(FX, FZ), b = P(RM.X1, RM.Z1); s.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), { w: 0.35, fill: 'url(#hd)' });
-      const c = P(RM.X1 - 0.1, RM.Z1 - 0.1); s.poly([P(FX, RM.Z1 - 0.1), c, P(RM.X1 - 0.1, FZ)], { w: 0.2, close: false });
-      const t0 = P(mx(TANK.x0), mz(TANK.z) - 0.57), t1 = P(mx(TANK.x1), mz(TANK.z) + 0.57); s.rect(Math.min(t0[0], t1[0]), Math.min(t0[1], t1[1]), Math.abs(t1[0] - t0[0]), Math.abs(t1[1] - t0[1]), { w: 0.25, fill: '#fff' });
+    { const a = P(FX, FZ), b = P(RM.X1, FZ1); s.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), { w: 0.35, fill: 'url(#hd)' });
+      s.poly([P(FX, FZ + 0.1), P(RM.X1 - 0.1, FZ + 0.1), P(RM.X1 - 0.1, FZ1 - 0.1), P(FX, FZ1 - 0.1)], { w: 0.2, close: false });
+      const t0 = P(mx(TANK.x0), mz(TANK.z0)), t1 = P(mx(TANK.x1), mz(TANK.z1)); s.rect(Math.min(t0[0], t1[0]), Math.min(t0[1], t1[1]), Math.abs(t1[0] - t0[0]), Math.abs(t1[1] - t0[1]), { w: 0.25, fill: '#fff' });
       s.text([(t0[0] + t1[0]) / 2, (t0[1] + t1[1]) / 2 + 0.7], 'TÉC INOX 1500 L', 1.6, { a: 'middle' });
-      const m = P((FX + RM.X1) / 2, (FZ + RM.Z1) / 2 - 0.95); s.text([m[0], m[1]], 'MÁI BẰNG BTCT +' + E1.toFixed(3) + ', i = 1%', 1.7, { a: 'middle', bg: true });
-      const dr = P(mx(14.35), mz(9.35)); s.circle(dr, 0.9, { w: 0.2 }); }
+      { const a2 = P(mx(SOLAR.x0), mz(SOLAR.z0)), b2 = P(mx(SOLAR.x1), mz(SOLAR.z1)); s.rect(Math.min(a2[0], b2[0]), Math.min(a2[1], b2[1]), Math.abs(b2[0] - a2[0]), Math.abs(b2[1] - a2[1]), { w: 0.25, fill: '#fff' }); s.text([(a2[0] + b2[0]) / 2, (a2[1] + b2[1]) / 2 + 0.6], 'NLMT', 1.5, { a: 'middle' }); }
+      const dr = P(mx(ROOF_DRAIN.x), mz(ROOF_DRAIN.z)); s.circle(dr, 0.9, { w: 0.2 });
+      // roof access: walkway grating along the notch's south side, steel ladder on the west gable, access door into the roof space
+      { const RA = ROOF_ACCESS, w0 = P(FX, FZ + 0.1), w1 = P(RM.X1 - 0.1, mz(RA.WALK_Z1)); s.rect(Math.min(w0[0], w1[0]), Math.min(w0[1], w1[1]), Math.abs(w1[0] - w0[0]), Math.abs(w1[1] - w0[1]), { w: 0.15, dash: '0.8 0.5' });
+        const lx = mx(14) + 0.78, l0 = P(lx - 0.03, mz(RA.LADDER[0])), l1 = P(lx + 0.03, mz(RA.LADDER[1])); s.rect(Math.min(l0[0], l1[0]), Math.min(l0[1], l1[1]), Math.abs(l1[0] - l0[0]), Math.abs(l1[1] - l0[1]), { w: 0.3, fill: '#000' });
+        for (let z = RA.LADDER[0]; z <= RA.LADDER[1] + 1e-6; z += (RA.LADDER[1] - RA.LADDER[0]) / 3) s.line(P(lx - 0.1, mz(z)), P(lx + 0.1, mz(z)), 0.12);
+        const h0 = P(mx(RA.HATCH[0]), FZ), h1 = P(mx(RA.HATCH[1]), FZ); s.line(h0, h1, 0.6);
+        const wt = P((FX + RM.X1) / 2, (FZ + mz(RA.WALK_Z1)) / 2 + 0.05); s.text(wt, 'LỐI ĐI LƯỚI THÉP 600', 1.2, { a: 'middle', bg: true }); } }
     for (const pc of roofPieces) { s.poly(pc.poly.map(q => P(q[0], q[1])), { w: 0, stroke: 'none', fill: '#fff' }); }
     for (const pc of roofPieces) for (const [a, b] of pc.edges) s.line(P(...a), P(...b), 0.35);
+    // flat-roof notch labels on top of the roof, with leaders out past the west eave
+    { const RA = ROOF_ACCESS, ox = RM.X1 + 0.5, tag = (x: number, z: number, zt: number, t: string) => { const a = P(x, z), b = P(ox, zt); s.line(a, b, 0.12); s.circle(a, 0.35, { w: 0.1, fill: '#000' }); s.text([b[0] - 1, b[1] + 0.5], t, 1.4, { a: 'end', bg: true }); };
+      tag((FX + mx(SOLAR.tankX)) / 2, (FZ1 + mz(TANK.z1)) / 2, FZ1 + 0.9, 'MÁI BẰNG BTCT +' + E1.toFixed(3) + ', i = 1%');
+      tag(mx(14) + 0.78, mz(RA.LADDER[0]), FZ - 0.9, 'THANG THÉP LÊN MÁI');
+      tag(mx((RA.HATCH[0] + RA.HATCH[1]) / 2), FZ, FZ - 1.6, `CỬA THĂM MÁI ${mm(RA.HATCH[1] - RA.HATCH[0])}×${mm(RA.HATCH_TOP)}`); }
     // tile hatching hint + slope arrows on the big pieces
     for (const pc of roofPieces) {
       const A = Math.abs(area(pc.poly)); if (A < 1.2) continue;
@@ -830,7 +845,7 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
       const c = (U(b0) + U(b1)) / 2; s.text([c, Y(1.1)], (r.room === 'Sảnh' ? 'SẢNH' : r.title.toUpperCase()), 2.2, { a: 'middle', b: true, bg: true });
     }
     for (const q of RF.slabs) { const r: R4 = [Math.min(q.x0, q.x1), Math.min(q.z0, q.z1), Math.max(q.x0, q.x1), Math.max(q.z0, q.z1)]; if (!line(r)) continue; R(axis === 'x' ? r[0] : r[1], axis === 'x' ? r[2] : r[3], q.y - 0.1, q.y, { w: 0.35, fill: 'url(#hc)' }); }
-    if (axis === 'x' ? at > FZ : at > FX) { const b0 = axis === 'x' ? FX : FZ, b1 = axis === 'x' ? RM.X1 : RM.Z1; R(b0, b1, E1 - 0.12, E1, { w: 0.35, fill: 'url(#hc)' }); R(b1 - 0.1, b1, E1, E1 + 0.3, { w: 0.35, fill: 'url(#hw)' }); }
+    if (axis === 'x' ? at > FZ && at < FZ1 : at > FX) { const b0 = axis === 'x' ? FX : FZ, b1 = axis === 'x' ? RM.X1 : FZ1; R(b0, b1, E1 - 0.12, E1, { w: 0.35, fill: 'url(#hc)' }); R(b1 - 0.1, b1, E1, E1 + 0.3, { w: 0.35, fill: 'url(#hw)' }); if (axis === 'z') R(b0, b0 + 0.1, E1, E1 + 0.3, { w: 0.35, fill: 'url(#hw)' }); }
     // porch: steps profile, porch slab, front beam cut
     if (axis === 'x' && at > mz(S0) && at < mz(S1)) {
       const st: Pt[] = [[U(mx(SX0)), Y(GROUND)]];
@@ -916,7 +931,7 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
     axesPlan(s, P, 26, 34);
     heading(s, [(DA.x0 + DA.x1) / 2, DA.y0 + 4], 'MẶT BẰNG TRẦN - BỐ TRÍ ĐÈN');
     const tx = DA.x0 + 2; let ty = DA.y1 - 40;
-    const names: [string, string][] = [['down', 'Đèn âm trần Φ75'], ['spot', 'Đèn spotlight Φ90'], ['ceiling', 'Đèn ốp trần'], ['pendant', 'Đèn thả'], ['fan', 'Quạt trần'], ['porch', 'Đèn ốp trần sảnh Φ500'], ['sconce', 'Đèn tường (lồng đèn)'], ['eave', 'Đèn âm mái đua']];
+    const names: [string, string][] = [['down', 'Đèn âm trần Φ75 / Φ90 (khách, bếp, hành lang)'], ['spot', 'Đèn spotlight Φ90'], ['ceiling', 'Đèn ốp trần'], ['pendant', 'Đèn thả'], ['fan', 'Quạt trần'], ['porch', 'Đèn ốp trần sảnh Φ500'], ['sconce', 'Đèn tường (lồng đèn)'], ['eave', 'Đèn âm mái đua']];
     s.text([tx, ty], 'THỐNG KÊ ĐÈN, QUẠT:', 2.0, { b: true }); ty += 2;
     table(s, tx, ty, [{ t: 'LOẠI', w: 52 }, { t: 'SL', w: 12, a: 'end' }], names.filter(([k2]) => counts[k2]).map(([k2, n]) => [n, String(counts[k2])]), 4.2, 1.7);
   } });
@@ -1159,6 +1174,7 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
         case 'fan': C(0, 0, 0.6); for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; s.ellipse([Math.cos(a) * 1.6, Math.sin(a) * 1.6], 0.9, 0.9, { w: 0.12 }); } break;
         case 'switch1': C(0, 0, 0.55, '#000', 0.05); L([0, 0], [1.1, -1.4], 0.2); L([1.1, -1.4], [1.6, -1.0], 0.2); break;
         case 'switch2': case 'heaterSw': C(0, 0, 0.55, '#000', 0.05); L([0, 0], [1.1, -1.4], 0.2); L([1.1, -1.4], [1.6, -1.0], 0.2); L([0, 0], [-1.1, -1.4], 0.2); L([-1.1, -1.4], [-1.6, -1.0], 0.2); if (k === 'heaterSw') T([0, 1.6], 'NL', 0.8); break;
+        case 'breaker': s.rect(-0.8, -1.6, 1.6, 1.6, { w: 0.15, fill: '#fff' }); L([-0.5, -0.3], [0.5, -1.3], 0.15); break;
         case 'fanCtl': s.rect(-0.7, -1.4, 1.4, 1.4, { w: 0.1, fill: '#000' }); C(0, -0.7, 0.35); break;
         case 'socket': s.poly(Array.from({ length: 13 }, (_, i) => [Math.cos(Math.PI + i / 12 * Math.PI) * 0.9, Math.sin(Math.PI + i / 12 * Math.PI) * 0.9] as Pt), { w: 0.12, fill: '#000' }); L([-0.5, -0.9], [-0.5, -1.5]); L([0.5, -0.9], [0.5, -1.5]); break;
         case 'data': s.poly([[-0.9, 0], [0.9, 0], [0, -1.4]], { w: 0.1, fill: '#000' }); break;
@@ -1184,7 +1200,7 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
     const isSw = (e: ElecItem) => e.kind === 'switch2' || e.kind === 'switch1', lampOf = (e: ElecItem) => e.lamp ?? e.room;
     const swCode = (e: ElecItem) => { if (e.kind === 'fanCtl') return `HS${fanN.get(e.room) ?? ''}`; const pair = ELEC.filter(x => isSw(x) && lampOf(x) === lampOf(e)); return `K${grp.get(lampOf(e)) ?? '?'}${pair.length > 1 ? '.' + (pair.indexOf(e) + 1) : ''}`; };
     const panelE = ELEC.find(e => e.kind === 'panel')!;
-    const FIXN: Record<string, string> = { down: 'Đèn downlight âm trần Φ75', spot: 'Đèn spotlight âm trần Φ90', ceiling: 'Đèn ốp trần', pendant: 'Đèn thả', fan: 'Quạt trần', porch: 'Đèn ốp trần hiên Φ500', sconce: 'Đèn tường (lồng đèn)', eave: 'Đèn downlight mái đua' };
+    const FIXN: Record<string, string> = { down: 'Đèn downlight âm trần Φ75 / Φ90 (khách, bếp, hành lang)', spot: 'Đèn spotlight âm trần Φ90', ceiling: 'Đèn ốp trần', pendant: 'Đèn thả', fan: 'Quạt trần', porch: 'Đèn ốp trần hiên Φ500', sconce: 'Đèn tường (lồng đèn)', eave: 'Đèn downlight mái đua' };
     const legend = (s: Svg, x: number, y: number, rows: [SymK, string, number][]) => {
       s.text([x, y], 'KÝ HIỆU', 2.0, { b: true }); y += 2;
       s.rect(x, y, 98, rows.length * 5 + 1, { w: 0.25 });
@@ -1196,14 +1212,14 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
     // ---------- Đ-01 general notes + symbols
     add('Đ-01', 'GHI CHÚ CHUNG PHẦN ĐIỆN', '—', s => {
       kHead(s, 'GHI CHÚ CHUNG PHẦN ĐIỆN');
-      let y = notes(s, DA.x0 + 6, DA.y0 + 20, ['1. Nguồn: lưới 1 pha 220 V, cáp vào Cu/PVC 2×16 mm² từ công tơ, điểm vào ở góc phòng thờ giáp hiên.', `2. Tủ điện tổng đặt cạnh cửa chính, cao ${mm(panelE.y)}; ${MAIN_BREAKER.breaker}, kèm cắt sét lan truyền (SPD).`, '3. Dây dẫn Cu/PVC đi trong ống luồn PVC: âm tường (Ø16–20), trên trần thạch cao (Ø20–25), cố định 600–800.', '4. Chiếu sáng 2×1.5 mm²; ổ cắm 2×2.5 + PE 2.5 mm²; điều hoà, nóng lạnh 2×2.5 mm²; bếp từ 2×4.0 mm².', '5. Ổ cắm khu ướt, bếp, nóng lạnh qua RCBO 30 mA; ổ ngoài trời loại có nắp IP44 / IP65.', '6. Tiếp địa an toàn: cọc thép bọc đồng Ø16 L2.4 m, R ≤ 4 Ω, nối dây PE tới mọi ổ cắm và vỏ thiết bị.', '7. Độ cao lắp đặt tính từ mặt sàn hoàn thiện ±0.000 tới tâm thiết bị (H trên mặt bằng, mm).', '8. Thi công, nghiệm thu theo TCVN 9206:2012, TCVN 9207:2012; đo cách điện trước khi đóng điện.'], '1. CHỈ DẪN CHUNG') + 8;
+      let y = notes(s, DA.x0 + 6, DA.y0 + 20, ['1. Nguồn: lưới 1 pha 220 V, cáp vào Cu/PVC 2×16 mm² từ công tơ, điểm vào ở góc phòng thờ giáp hiên.', `2. Tủ điện tổng đặt cạnh cửa chính, cao ${mm(panelE.y)}; ${MAIN_BREAKER.breaker}, kèm cắt sét lan truyền (SPD).`, '3. Dây dẫn Cu/PVC đi trong ống luồn PVC: âm tường (Ø16–20), trên trần thạch cao (Ø20–25), cố định 600–800.', '4. Mỗi phòng một aptomat nhánh + một tuyến dây riêng từ tủ (C1–C7, xem Đ-06); trong phòng: đèn 2×1.5, ổ cắm 2×2.5 + PE; điều hoà qua aptomat 2P 16A cạnh tab đầu giường, bếp từ qua aptomat 2P 32A dưới bếp.', '5. Ổ cắm khu ướt, bếp, nóng lạnh qua RCBO 30 mA; ổ ngoài trời loại có nắp IP44 / IP65.', '6. Tiếp địa an toàn: cọc thép bọc đồng Ø16 L2.4 m, R ≤ 4 Ω, nối dây PE tới mọi ổ cắm và vỏ thiết bị.', '7. Độ cao lắp đặt tính từ mặt sàn hoàn thiện ±0.000 tới tâm thiết bị (H trên mặt bằng, mm).', '8. Thi công, nghiệm thu theo TCVN 9206:2012, TCVN 9207:2012; đo cách điện trước khi đóng điện.'], '1. CHỈ DẪN CHUNG') + 8;
       y = notes(s, DA.x0 + 6, y, ['- Công tắc: 1250 (tab đầu giường 600).', '- Ổ cắm thường: 400; mặt bếp 1100; tivi, bàn học 950; máy giặt 1250; hút mùi 2200.', '- Điều hoà cục lạnh: 2850; cục nóng trên giá đỡ: 2300.', '- Bình nóng lạnh: 2050; wifi hành lang: 2400; camera: 2900–2950; tủ điện: 1600.'], '2. ĐỘ CAO LẮP ĐẶT');
       void y;
       legend(s, DA.x0 + 200, DA.y0 + 20, ([
         ['spot', FIXN.spot, nfx('spot')], ['down', FIXN.down, nfx('down')], ['eave', FIXN.eave, nfx('eave')], ['porch', FIXN.porch, nfx('porch')], ['sconce', FIXN.sconce, nfx('sconce')], ['fan', FIXN.fan, nfx('fan')],
         ['switch1', ELEC_NAMES.switch1, cnt('switch1')], ['switch2', ELEC_NAMES.switch2, cnt('switch2')], ['fanCtl', ELEC_NAMES.fanCtl, cnt('fanCtl')], ['socket', ELEC_NAMES.socket, cnt('socket')], ['data', ELEC_NAMES.data, cnt('data')],
         ['tv', ELEC_NAMES.tv, cnt('tv')], ['ac', ELEC_NAMES.ac, cnt('ac')], ['acOut', ELEC_NAMES.acOut, cnt('acOut')], ['heater', ELEC_NAMES.heater, cnt('heater')], ['heaterSw', ELEC_NAMES.heaterSw, cnt('heaterSw')],
-        ['wifi', ELEC_NAMES.wifi, cnt('wifi')], ['camera', ELEC_NAMES.camera, cnt('camera')], ['panel', ELEC_NAMES.panel, cnt('panel')]] as [SymK, string, number][]).filter(r => r[2] > 0));
+        ['wifi', ELEC_NAMES.wifi, cnt('wifi')], ['camera', ELEC_NAMES.camera, cnt('camera')], ['breaker', ELEC_NAMES.breaker, cnt('breaker')], ['panel', ELEC_NAMES.panel, cnt('panel')]] as [SymK, string, number][]).filter(r => r[2] > 0));
     });
 
     // ---------- Đ-02 lighting plan
@@ -1227,7 +1243,7 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
       const lx = DA.x1 - 70; let ly = DA.y1 - 30;
       s.text([lx, ly], 'DÂY DẪN', 1.9, { b: true }); ly += 3;
       for (const [dash, t] of [['', 'Dây nối các đèn cùng nhóm 2×1.5'], ['1.2 0.6', 'Dây từ công tắc ra đèn'], ['0.4 0.5', 'Dây đảo cặp công tắc 2 chiều']] as [string, string][]) { s.line([lx, ly], [lx + 10, ly], 0.18, dash); s.text([lx + 12, ly + 0.6], t, 1.5); ly += 3.6; }
-      s.text([lx, ly + 2], 'Mạch C1: khách, bếp, hiên, ngoài nhà · C2: còn lại', 1.5);
+      s.text([lx, ly + 2], 'Mỗi phòng một mạch C1–C7 (đèn + ổ cắm); đèn mái đua 3 nhóm theo phía', 1.5);
     });
 
     // ---------- Đ-03 sockets
@@ -1236,7 +1252,7 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
       let a = atE(panelE); for (const q of pts) { const b = P(q[0], q[1]); curve(s, a, b, 0.12, '1.2 0.6', 0.13); a = b; } };
     add('Đ-03', 'MẶT BẰNG Ổ CẮM', '1:75', s => {
       planBase(s, true);
-      const socks = ELEC.filter(e => e.kind === 'socket' && !['C8', 'C9', 'C10', 'C11'].includes(e.circuit));
+      const socks = ELEC.filter(e => e.kind === 'socket');
       for (const c of new Set(socks.map(e => e.circuit))) chainCircuit(s, socks.filter(e => e.circuit === c));
       sym(s, 'panel', atE(panelE), angE(panelE)); lab(s, panelE, `TĐ H${mm(panelE.y)}`, 0.7);
       for (const e of socks) { sym(s, 'socket', atE(e), angE(e), 0.9); lab(s, e, `${e.circuit} H${mm(e.y)}`, 0.55); }
@@ -1250,13 +1266,13 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
     add('Đ-04', 'MẶT BẰNG ĐIỀU HOÀ, BÌNH NÓNG LẠNH', '1:75', s => {
       planBase(s, true);
       for (const o of ELEC.filter(e => e.kind === 'acOut')) { const i = ELEC.find(e => e.kind === 'ac' && e.circuit === o.circuit); if (i) s.line(atE(i), atE(o), 0.35, '1 0.6'); }
-      for (const e of ELEC.filter(e => ['ac', 'acOut', 'heater', 'heaterSw'].includes(e.kind) || (e.kind === 'socket' && ['C11'].includes(e.circuit)))) { sym(s, e.kind, atE(e, e.kind === 'acOut' ? 0.25 : 0.16), angE(e), 0.9); lab(s, e, `${e.circuit} H${mm(e.y)}`, e.kind === 'acOut' ? 0.85 : 0.7); }
-      for (const c of ['C8', 'C9', 'C10', 'C11']) { const it = ELEC.filter(e => e.circuit === c && (e.kind === 'ac' || e.kind === 'heaterSw')); chainCircuit(s, it); }
+      for (const e of ELEC.filter(e => ['ac', 'acOut', 'heater', 'heaterSw', 'breaker'].includes(e.kind))) { sym(s, e.kind, atE(e, e.kind === 'acOut' ? 0.25 : 0.16), angE(e), 0.9); lab(s, e, `${e.circuit} H${mm(e.y)}`, e.kind === 'acOut' ? 0.85 : 0.7); }
+      for (const c of CIRCUITS) { const it = ELEC.filter(e => e.circuit === c.id && (e.kind === 'ac' || e.kind === 'heaterSw' || e.kind === 'breaker')); if (it.some(e => e.kind !== 'breaker' || it.length > 1)) chainCircuit(s, it); }
       sym(s, 'panel', atE(panelE), angE(panelE));
       kHead(s, 'MẶT BẰNG ĐIỀU HOÀ, BÌNH NÓNG LẠNH');
       table(s, DA.x0 + 2, DA.y1 - 26, [{ t: 'MẠCH', w: 10, a: 'middle' }, { t: 'THIẾT BỊ', w: 66 }, { t: 'BẢO VỆ', w: 34 }, { t: 'DÂY', w: 20 }, { t: 'kW', w: 10, a: 'end' }],
-        CIRCUITS.filter(c => ['C8', 'C9', 'C10', 'C11'].includes(c.id)).map(c => [c.id, c.name, c.breaker, c.cable, c.kw.toFixed(1)]), 4, 1.45);
-      notes(s, DA.x1 - 74, DA.y1 - 26, ['Nét đứt đậm: ống đồng gas + ống nước ngưng', '(nước ngưng Ø21 âm tường xuống hố thu).', 'Bình nóng lạnh 50 L ở WC2 dùng chung, công tắc', '2 cực có đèn báo ngoài cửa WC2.']);
+        CIRCUITS.filter(c => ELEC.some(e => e.circuit === c.id && (e.kind === 'ac' || e.kind === 'heater'))).map(c => [c.id, c.name, c.breaker, c.cable, c.kw.toFixed(1)]), 4, 1.45);
+      notes(s, DA.x1 - 74, DA.y1 - 26, ['Nét đứt đậm: ống đồng gas + ống nước ngưng', '(nước ngưng Ø21 âm tường xuống hố thu).', 'Điều hoà đi trong aptomat của phòng, qua aptomat', 'MCB 2P 16A cạnh công tắc tab đầu giường.', 'Bình nóng lạnh 50 L ở WC2 (mạch C6), công tắc', '2 cực có đèn báo ngoài cửa WC2.']);
     });
 
     // ---------- Đ-05 low-voltage: data, wifi, camera, TV, service entry
@@ -1336,14 +1352,14 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
       table(s, DA.x0 + 2, DA.y0 + 16, [{ t: 'TT', w: 8, a: 'middle' }, { t: 'THIẾT BỊ', w: 70 }, { t: 'ĐV', w: 10, a: 'middle' }, { t: 'SL', w: 12, a: 'end' }], rows, 4.2, 1.6);
       // protection
       table(s, DA.x0 + 110, DA.y0 + 16, [{ t: 'TT', w: 8, a: 'middle' }, { t: 'THIẾT BỊ BẢO VỆ', w: 54 }, { t: 'SL', w: 10, a: 'end' }],
-        (() => { const m = new Map<string, number>(); m.set(MAIN_BREAKER.breaker, 1); for (const c of CIRCUITS) m.set(c.breaker, (m.get(c.breaker) ?? 0) + 1); m.set('Cắt sét lan truyền SPD 1P+N', 1); return [...m].map(([k2, n], j) => [String(j + 1), k2, String(n)]); })(), 4.2, 1.6);
+        (() => { const m = new Map<string, number>(); m.set(MAIN_BREAKER.breaker, 1); for (const c of CIRCUITS) m.set(c.breaker, (m.get(c.breaker) ?? 0) + 1); m.set('Cắt sét lan truyền SPD 1P+N', 1); for (const e of ELEC.filter(e => e.kind === 'breaker')) { const k3 = `${/bếp/.test(e.note ?? '') ? LOCAL_BREAKERS.hob : LOCAL_BREAKERS.ac} (tại chỗ)`; m.set(k3, (m.get(k3) ?? 0) + 1); } return [...m].map(([k2, n], j) => [String(j + 1), k2, String(n)]); })(), 4.2, 1.6);
       // cable estimate per circuit: nearest-neighbour route from the panel over the ceiling + drops
       const CY = CEIL + 0.2, est = CIRCUITS.map(c => { const it = ELEC.filter(e => e.circuit === c.id); let cur: Pt = [panelE.x, panelE.z], L = CY - panelE.y; const left = [...it];
-        if (c.id === 'C1' || c.id === 'C2') { const fx = d.fixtures.filter(f => ELEC.some(e => isSw(e) && e.circuit === c.id && lampOf(e) === f.room)); L += fx.length * 1.2; }
+        { const fx = d.fixtures.filter(f => ELEC.some(e => isSw(e) && e.circuit === c.id && lampOf(e) === f.room)); L += fx.length * 1.2; }
         while (left.length) { left.sort((a, b) => Math.abs(a.x - cur[0]) + Math.abs(a.z - cur[1]) - Math.abs(b.x - cur[0]) - Math.abs(b.z - cur[1])); const n = left.shift()!; L += Math.abs(n.x - cur[0]) + Math.abs(n.z - cur[1]) + (CY - n.y); cur = [n.x, n.z]; }
         return { c, L: Math.ceil(L * 1.15) }; });
       const ty = table(s, DA.x0 + 190, DA.y0 + 16, [{ t: 'MẠCH', w: 10, a: 'middle' }, { t: 'DÂY', w: 30 }, { t: 'ỐNG LUỒN', w: 22 }, { t: 'DÀI ≈ (m)', w: 16, a: 'end' }],
-        [...est.map(o => [o.c.id, `Cu/PVC ${o.c.cable}${['C3', 'C4', 'C6', 'C7', 'C12'].includes(o.c.id) ? ' + PE' : ''}`, o.c.cable.includes('4.0') ? 'PVC Ø25' : 'PVC Ø20', String(o.L)]), ['', 'Cáp vào Cu/PVC 2×16 mm²', 'PVC Ø32', '≈ 10'], ['', 'Cáp mạng Cat6', 'PVC Ø20', 'xem Đ-05']], 4.2, 1.5);
+        [...est.map(o => [o.c.id, `Cu/PVC ${o.c.cable}${' + PE'}`, o.c.cable.includes('4.0') ? 'PVC Ø25' : 'PVC Ø20', String(o.L)]), ['', 'Cáp vào Cu/PVC 2×16 mm²', 'PVC Ø32', '≈ 10'], ['', 'Cáp mạng Cat6', 'PVC Ø20', 'xem Đ-05']], 4.2, 1.5);
       s.text([DA.x0 + 190, ty + 5], 'Chiều dài dây ước tính theo tuyến trên mặt bằng + 15 % dự phòng; đo thực tế trước khi mua.', 1.5);
     });
 
@@ -1369,7 +1385,7 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
 
     add('N-01', 'GHI CHÚ CHUNG PHẦN CẤP THOÁT NƯỚC', '—', s => {
       kHead(s, 'GHI CHÚ CHUNG PHẦN CẤP THOÁT NƯỚC');
-      let y = notes(s, DA.x0 + 6, DA.y0 + 20, ['1. Nguồn nước: nước máy / giếng bơm lên téc inox 1500 L đặt trên mái bằng khối WC (chân cao 1.55 m), cấp tự chảy.', '2. Nước nóng: bình năng lượng mặt trời ~180 L trên mái bằng + bình điện 50 L ở WC2; mỗi nguồn có van khoá (V1, V2),', '   gặp nhau tại cụm chia sau cửa thăm gác (phía khu giặt), cấp cho 2 sen, 2 lavabo, chậu rửa bát.', '3. Ống cấp PPR: lạnh PN10, nóng PN20 bọc cách nhiệt; đi trên sàn gác WC (+2.620) và trong trần (+3.450), thả âm tường xuống thiết bị.', '4. Thoát xí uPVC Ø90 vào bể phốt 3 ngăn sau nhà, nước sau bể ra HG1; thoát sàn, lavabo, máy giặt Ø60–Ø90 gom dưới khu giặt', '   qua HG3 ra mương; chậu bếp qua HG2 ra mương. Ống thông hơi Ø60 trong hộp kỹ thuật WC2, cao hơn mái 600.', '5. Độ dốc ống thoát: Ø90 ≥ 2 %, Ø60 / Ø42 ≥ 1–2 %; phễu thu sàn inox có bẫy mùi; sàn WC dốc 1–2 % về phễu.', '6. Thử áp ống cấp 1.5 lần áp làm việc (≥ 6 bar) trong 30 phút; thử kín chống thấm sàn WC 24 h trước khi lát.'], '1. CHỈ DẪN CHUNG') + 8;
+      let y = notes(s, DA.x0 + 6, DA.y0 + 20, ['1. Nguồn nước: nước máy / giếng bơm lên téc inox 1500 L đặt trên ô mái bằng giữa mái hồi Tây, trên cửa hành lang (chân cao 1.55 m), cấp tự chảy.', '2. Nước nóng: bình năng lượng mặt trời ~180 L trên mái bằng (quay hướng Tây) + bình điện 50 L ở WC2; mỗi nguồn có van khoá (V1, V2),', '   gặp nhau tại cụm chia sau cửa thăm gác (phía khu giặt), cấp cho 2 sen, 2 lavabo, chậu rửa bát.', '3. Ống cấp PPR: lạnh PN10, nóng PN20 bọc cách nhiệt; đi trên sàn gác WC (+2.620) và trong trần (+3.450), thả âm tường xuống thiết bị.', '4. Thoát xí uPVC Ø90 vào bể phốt 3 ngăn sau nhà, nước sau bể ra HG1; thoát sàn, lavabo, máy giặt Ø60–Ø90 gom dưới khu giặt', '   qua HG3 ra mương; chậu bếp qua HG2 ra mương. Ống thông hơi Ø60 trong hộp kỹ thuật WC2, cao hơn mái 600.', '5. Độ dốc ống thoát: Ø90 ≥ 2 %, Ø60 / Ø42 ≥ 1–2 %; phễu thu sàn inox có bẫy mùi; sàn WC dốc 1–2 % về phễu.', '6. Thử áp ống cấp 1.5 lần áp làm việc (≥ 6 bar) trong 30 phút; thử kín chống thấm sàn WC 24 h trước khi lát.'], '1. CHỈ DẪN CHUNG') + 8;
       y = pipeLegend(s, DA.x0 + 6, y, ['cold', 'hot', 'soil', 'waste', 'vent', 'rain']) + 4;
       s.text([DA.x0 + 6, y], 'Thiết bị:', 1.8, { b: true });
       const items: [string, (c: Pt) => void][] = [['Phễu thu sàn inox chống mùi', c => { s.circle(c, 1, { w: 0.25 }); s.line([c[0] - 0.7, c[1]], [c[0] + 0.7, c[1]], 0.15); s.line([c[0], c[1] - 0.7], [c[0], c[1] + 0.7], 0.15); }], ['Van khoá (V1, V2)', c => s.poly([[c[0] - 1, c[1] - 0.7], [c[0] + 1, c[1] + 0.7], [c[0] + 1, c[1] - 0.7], [c[0] - 1, c[1] + 0.7]], { w: 0.2, fill: '#000' })], ['Vòi nước (tưới cây, xả chậu)', c => s.circle(c, 0.7, { w: 0.2, fill: '#000' })], ['Hố ga / hố thu', c => s.rect(c[0] - 1.5, c[1] - 1.5, 3, 3, { w: 0.3 })]];
@@ -1381,7 +1397,7 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
       for (const pp of PIPES.filter(p => p.kind === 'cold' || p.kind === 'hot')) pipeLine(s, pp, P);
       for (const pp of PIPES.filter(p => p.kind === 'cold' || p.kind === 'hot')) pipeTag(s, pp, P);
       fixturesW(s, P);
-      { const a = P(mx(TANK.x0), mz(TANK.z) - 0.57), b = P(mx(TANK.x1), mz(TANK.z) + 0.57); s.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), { w: 0.2, dash: '1.5 0.8' }); s.text([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.6], 'téc trên mái', 1.4, { a: 'middle', bg: true }); }
+      { const a = P(mx(TANK.x0), mz(TANK.z0)), b = P(mx(TANK.x1), mz(TANK.z1)); s.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), { w: 0.2, dash: '1.5 0.8' }); s.text([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.6], 'téc trên mái', 1.4, { a: 'middle', bg: true }); }
       kHead(s, 'MẶT BẰNG CẤP NƯỚC');
       pipeLegend(s, DA.x0 + 2, DA.y1 - 18, ['cold', 'hot']);
       notes(s, DA.x1 - 90, DA.y1 - 22, ['Ống đi trên sàn gác WC +2.620 và trong trần +3.450,', 'thả âm tường xuống: lavabo 600, bồn cầu 250, sen 1000,', 'chậu bếp 550, máy giặt 1100, vòi xả chậu 550, tưới cây 600.', 'Chi tiết khối WC: N-07; sơ đồ: N-05.']);
@@ -1390,15 +1406,15 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
     add('N-03', 'MẶT BẰNG MÁI - TÉC NƯỚC, NĂNG LƯỢNG MẶT TRỜI', '1:75', s => {
       const Pm = P; for (const r of wallPieces) { const a = Pm(r[0], r[1]), b = Pm(r[2], r[3]); s.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), { w: 0.1, dash: '0.8 0.5' }); }
       for (const pc of roofPieces) for (const [a, b] of pc.edges) s.line(Pm(...a), Pm(...b), 0.25);
-      { const a = Pm(FX, FZ), b = Pm(RM.X1, RM.Z1); s.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), { w: 0.4, fill: '#fff' }); }
-      { const a = Pm(mx(TANK.x0), mz(TANK.z) - 0.57), b = Pm(mx(TANK.x1), mz(TANK.z) + 0.57); s.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), { w: 0.35, fill: '#fff' }); s.text([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.6], 'TÉC INOX 1500 L', 1.5, { a: 'middle', b: true }); }
-      { const a = Pm(mx(SOLAR.x0), mz(SOLAR.z0)), b = Pm(mx(SOLAR.x1), mz(SOLAR.z1)); s.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), { w: 0.35, fill: '#fff' }); for (let i = 1; i < 12; i++) { const x = SOLAR.x0 + (SOLAR.x1 - SOLAR.x0) * i / 12; s.line(Pm(mx(x), mz(SOLAR.z0)), Pm(mx(x), mz(SOLAR.z1)), 0.08); } s.text([(a[0] + b[0]) / 2, Math.min(a[1], b[1]) - 1], 'BÌNH NLMT ~180 L (HƯỚNG NAM)', 1.5, { a: 'middle', b: true, bg: true }); }
+      { const a = Pm(FX, FZ), b = Pm(RM.X1, FZ1); s.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), { w: 0.4, fill: '#fff' }); }
+      { const a = Pm(mx(TANK.x0), mz(TANK.z0)), b = Pm(mx(TANK.x1), mz(TANK.z1)); s.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), { w: 0.35, fill: '#fff' }); s.text([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.6], 'TÉC INOX 1500 L', 1.5, { a: 'middle', b: true }); }
+      { const a = Pm(mx(SOLAR.x0), mz(SOLAR.z0)), b = Pm(mx(SOLAR.x1), mz(SOLAR.z1)); s.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), { w: 0.35, fill: '#fff' }); for (let i = 1; i < 12; i++) { const z = SOLAR.z0 + (SOLAR.z1 - SOLAR.z0) * i / 12; s.line(Pm(mx(SOLAR.tankX + 0.25), mz(z)), Pm(mx(SOLAR.x1), mz(z)), 0.08); } s.text([(a[0] + b[0]) / 2, Math.max(a[1], b[1]) + 2.5], 'BÌNH NLMT ~180 L (HƯỚNG TÂY)', 1.5, { a: 'middle', b: true, bg: true }); }
       for (const pp of PIPES.filter(p => p.pts.some(q => q[1] > WALL_H - 0.1))) { pipeLine(s, pp, Pm); pipeTag(s, pp, Pm); }
       { const c = Pm(mx(ROOF_DRAIN.x), mz(ROOF_DRAIN.z)); s.circle(c, 1.1, { w: 0.3, fill: '#fff' }); s.text([c[0] - 2, c[1] + 3], ROOF_DRAIN.label, 1.4, { a: 'end', bg: true }); }
       for (const [x, z] of RF.downpipes) { const c = Pm(x, z); s.circle(c, 1.1, { w: 0.3, fill: '#fff' }); s.circle(c, 0.4, { w: 0.1, fill: '#000' }); }
       axesPlan(s, Pm, 14, 14); north(s, [DA.x1 - 10, DA.y0 + 14]);
       kHead(s, 'MẶT BẰNG MÁI - TÉC NƯỚC, NĂNG LƯỢNG MẶT TRỜI');
-      notes(s, DA.x0 + 2, DA.y1 - 26, [`Téc inox nằm ngang 1500 L (Φ1140 × L1750) trên chân cao 1.55 m, đáy téc +${TANK.bottom.toFixed(3)}.`, `Bình NLMT ống chân không ~180 L, trục bình +${SOLAR.tankY.toFixed(3)}, quay hướng Nam.`, 'Mái bằng dốc 1 % về phễu thu Ø90 góc tường chắn mái; ống tràn + xả cặn téc Ø34 về phễu.', '○ ống thoát nước mưa Ø90 đi trong cột, cuối máng xối.']);
+      notes(s, DA.x0 + 2, DA.y1 - 26, [`Téc inox nằm ngang 1500 L (Φ1140 × L1750) trên chân cao 1.55 m, đáy téc +${TANK.bottom.toFixed(3)}.`, `Bình NLMT ống chân không ~180 L, trục bình +${SOLAR.tankY.toFixed(3)}, quay hướng Tây.`, 'Mái bằng khoét giữa mái hồi Tây (trên cửa hành lang), dốc 1 % về phễu thu Ø90 góc tường chắn; ống tràn + xả cặn téc Ø34 về phễu.', '○ ống thoát nước mưa Ø90 đi trong cột, cuối máng xối.']);
       pipeLegend(s, DA.x1 - 70, DA.y1 - 22, ['cold', 'hot', 'rain']);
     });
 
@@ -1432,7 +1448,7 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
       const seen: Pt[] = [];
       for (const p of pp) { const e = pr(p.pts[p.pts.length - 1]); if (seen.some(q => Math.hypot(q[0] - e[0], q[1] - e[1]) < 3)) continue; seen.push(e);
         const t = (p.note ?? '').replace(/^(nóng|cấp lạnh|thoát)\s*→?\s*/i, '').slice(0, 34); s.line(e, [e[0] + 4, e[1] - 4], 0.1); s.text([e[0] + 4.5, e[1] - 4.2], `${t} Ø${p.d}`, 1.3, { bg: true }); }
-      if (kinds.includes('cold')) { const t0 = pr([TANK.x0, TANK.bottom, TANK.z]), t1 = pr([TANK.x1, TANK.bottom, TANK.z]), t2 = pr([TANK.x1, TANK.bottom + 1.14, TANK.z]), t3 = pr([TANK.x0, TANK.bottom + 1.14, TANK.z]); s.poly([t0, t1, t2, t3], { w: 0.4, fill: '#fff' }); s.text([(t0[0] + t2[0]) / 2, (t0[1] + t2[1]) / 2 + 0.6], 'TÉC 1500 L', 1.5, { a: 'middle', b: true });
+      if (kinds.includes('cold')) { const t0 = pr([TANK.x, TANK.bottom, TANK.z0]), t1 = pr([TANK.x, TANK.bottom, TANK.z1]), t2 = pr([TANK.x, TANK.bottom + 1.14, TANK.z1]), t3 = pr([TANK.x, TANK.bottom + 1.14, TANK.z0]); s.poly([t0, t1, t2, t3], { w: 0.4, fill: '#fff' }); s.text([(t0[0] + t2[0]) / 2, (t0[1] + t2[1]) / 2 + 0.6], 'TÉC 1500 L', 1.5, { a: 'middle', b: true });
         for (const v of VALVES) { const c = pr([v.x, v.y, v.z]); s.poly([[c[0] - 1, c[1] - 0.7], [c[0] + 1, c[1] + 0.7], [c[0] + 1, c[1] - 0.7], [c[0] - 1, c[1] + 0.7]], { w: 0.2, fill: '#000' }); s.text([c[0], c[1] - 1.5], v.label.split(' ')[0], 1.4, { a: 'middle', b: true, bg: true }); } }
       if (kinds.includes('soil')) { const a = pr([SEPTIC.x0, -0.76 - 1.3, SEPTIC.z0]), b = pr([SEPTIC.x1, -0.76 - 1.3, SEPTIC.z0]), c = pr([SEPTIC.x1, -0.76 - 1.3, SEPTIC.z1]), dd = pr([SEPTIC.x0, -0.76 - 1.3, SEPTIC.z1]); s.poly([a, b, c, dd], { w: 0.35, dash: '1 0.6' }); s.text([(a[0] + c[0]) / 2, (a[1] + c[1]) / 2], 'BỂ PHỐT', 1.5, { a: 'middle', b: true, bg: true }); }
       // level reference
@@ -1816,7 +1832,7 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
 
     // ---- KC-12 roof slab steel, KC-13 slab schedule
     const slabs = [...RF.slabs.map(q => ({ r: [Math.min(q.x0, q.x1), Math.min(q.z0, q.z1), Math.max(q.x0, q.x1), Math.max(q.z0, q.z1)] as R4, y: q.y, t: 0.1 })),
-      { r: [FX, FZ, RM.X1 - 0.08, RM.Z1 - 0.08] as R4, y: E1, t: 0.12 }, { r: [mx(10.84), mz(6.15), mx(13.78), mz(8.8)] as R4, y: WC_CEIL + 0.1, t: 0.1 }].map((q, i) => {
+      { r: [FX, FZ, RM.X1 - 0.08, FZ1] as R4, y: E1, t: 0.12 }, { r: [mx(10.84), mz(6.15), mx(13.78), mz(8.8)] as R4, y: WC_CEIL + 0.1, t: 0.1 }].map((q, i) => {
       const w = q.r[2] - q.r[0], dd = q.r[3] - q.r[1], eave = Math.min(w, dd) < 0.75;
       return { ...q, id: `S${i + 1}`, w, dd, eave, name: eave ? 'mái đua' : q.t > 0.1 ? 'mái bằng (đặt téc)' : q.y < 3 ? 'sàn WC (gác)' : Math.abs(q.y - E3) < 0.01 ? 'sàn mái sảnh' : 'sàn mái' };
     });

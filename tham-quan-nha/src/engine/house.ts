@@ -3,9 +3,9 @@
 // they subtract (7, 4.5) so the house is centered on the world origin.
 import * as THREE from 'three';
 import { RAFT, RAFT_RECTS, raftLayout } from './raft';
-import { BED_LIGHTS, ELEC, OUT_EAVE, OUT_PORCH, OUT_WASH, bedLamp } from './electrical';
+import { BED_LIGHTS, ELEC, OUT_EAVE_BACK, OUT_EAVE_FRONT, OUT_EAVE_LEFT, OUT_PORCH, OUT_WASH, bedLamp } from './electrical';
 import { PIPES, PIPE_STYLE, ROOF_DRAIN, RAIN_PITS, SHAFT, FLOOR_DRAINS, SEPTIC, MANHOLES, VALVES, TAPS, TANK, SOLAR } from './plumbing';
-import { LIGHT_SPACING, MAIN_SIDE, MAIN_TRANSOM, PlanMap, ROOM_DIMS, THO_SCREEN, THO_X, GROUND, PORCH_OUT, PORCH_NZ, PORCH_SZ, PORCH_COL, PORCH_FLOOR, PORCH_EAVE, PORCH_FRONT, RISERS, RISE, emptyLayout, type Layout, WALL_H, PORCH_DROP } from './layout';
+import { LIGHT_SPACING, MAIN_SIDE, MAIN_TRANSOM, PlanMap, ROOM_DIMS, THO_SCREEN, THO_X, GROUND, PORCH_OUT, PORCH_NZ, PORCH_SZ, PORCH_COL, PORCH_FLOOR, PORCH_EAVE, PORCH_FRONT, RISERS, RISE, emptyLayout, type Layout, WALL_H, PORCH_DROP, FLAT_ROOF, ROOF_ACCESS } from './layout';
 
 export type Dir = '+x' | '-x' | '+z' | '-z';
 /** Axis-aligned box in WORLD coordinates. */
@@ -137,9 +137,10 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
   // Along the main roof's east edge, where the sub roofs run into it, the valleys between the roofs are open from
   // the side, so there stay under the LOWEST roof covering the point. Further in, the main roof hides everything:
   // stay under the highest (the porch roof's thin strip over the facade wall must not pull that wall down).
-  // Flat concrete roof (mái bằng) over the WC block, for the 1500 L water tank: the main hip roof is cut away for
-  // x > FX, z > FZ (edited plan coords) out to its eaves, and a slab sits there at the eave height.
-  const FX=mx(10.72),FZ=mz(6.05),inFlat=(x:number,z:number)=>x>FX&&z>FZ;
+  // Flat concrete roof (mái bằng) for the 1500 L water tank + solar heater (owner's choice): a notch cut into the middle
+  // of the main roof's west hip, over the corridor door: x > FX, FZ < z < FZ1 (edited plan coords) out to the west
+  // eave, with a slab at the eave height.
+  const FX=mx(FLAT_ROOF.x0),FZ=mz(FLAT_ROOF.z0),FZ1=mz(FLAT_ROOF.z1),inFlat=(x:number,z:number)=>x>FX&&z>FZ&&z<FZ1;
   const roofAt=(x:number,z:number)=>{let hi=-Infinity,lo=Infinity;
     for(const [r,E,k] of [[RF,E1,'main'],[RT,E2,'tho'],[RP,E3,'sanh']] as const){
       if(x<r.X0||x>r.X1||z<r.Z0||z>r.Z1)continue;
@@ -301,7 +302,7 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
   /** a material of that tile repeated over a u × v metre face (tile tu × tv metres) */
   const tileMat=(k:keyof typeof TILE_TEX,u:number,v:number,tu:number,tv:number)=>{const t=TILE_TEX[k].clone();t.needsUpdate=true;t.repeat.set(u/tu,v/tv);
     return new THREE.MeshStandardMaterial({map:t,roughness:k==='marble'?0.22:0.6,metalness:0});};
-  for(const [x0,z0,x1,z1,k] of [[1.0-PORCH_FLOOR,0,1.0,4.95,'marble'],[1.2,0.2,5.95,4.95,'marble'],[5.95,0.2,9.95,4.95,'marble'],[10.05,4.05,13.8,4.95,'marble'],[10.05,0.2,13.8,3.95,'marble'],[THO_X+0.2,5.05,2.55,8.8,'marble'],[2.71,5.05,6.5,8.8,'marble'],[6.66,5.05,10.72,8.8,'marble'],
+  for(const [x0,z0,x1,z1,k] of [[1.0-PORCH_FLOOR,0,1.0,4.95,'marble'],[1.2,0.2,5.95,4.95,'marble'],[5.95,0.2,9.95,4.95,'marble'],[10.05,4.05,13.8,4.95,'marble'],[10.05,0.2,13.8,3.95,'marble'],[THO_X+0.2,5.05,2.44,8.8,'marble'],[2.6,5.05,6.34,8.8,'marble'],[6.5,5.05,10.72,8.8,'marble'],
     [10.82,5.05,13.8,6.05,'wcFloor'],[10.82,6.15,12.46,8.8,'wcFloor'],[12.56,6.15,13.8,8.8,'wcFloor']] as [number,number,number,number,'marble'|'wcFloor'][]){
     const T=k==='marble'?0.8:0.4;box(x0,z0,x1,z1,0,0.012,tileMat(k,x1-x0,z1-z0,T,T),false);}
   box(2.2,1.3,5.0,3.0,0.012,0.02,M(0xd9d2c4),false);
@@ -341,7 +342,7 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
     seg(cur,a1,y0,y1);}
   const wallMat=M(map.color('wall'));
   // WALLS (keep WALL_RIGID_X / Z in layout.ts in sync): continuous walls; doors and windows are cut out as holes
-  const WALLS=[[1.0,0,14,0.2],[1.0,0.2,1.2,4.95],[THO_X,4.95,11.45,5.05],[13.2,4.95,14,5.05],[THO_X,5.05,THO_X+0.2,9],[THO_X+0.2,8.8,13.8,9],[13.8,0,14,9],[9.95,0.2,10.05,3.95],[9.95,3.95,13.8,4.05],[2.55,5.05,2.71,8.8],[6.5,5.05,6.66,8.8],[5.9,5.05,6.5,5.25],[10.72,5.05,10.82,8.8],[10.82,6.05,13.8,6.15],[12.46,6.15,12.56,8.8]];
+  const WALLS=[[1.0,0,14,0.2],[1.0,0.2,1.2,4.95],[THO_X,4.95,11.45,5.05],[13.2,4.95,14,5.05],[THO_X,5.05,THO_X+0.2,9],[THO_X+0.2,8.8,13.8,9],[13.8,0,14,9],[9.95,0.2,10.05,3.95],[9.95,3.95,13.8,4.05],[2.44,5.05,2.6,8.8],[6.34,5.05,6.5,8.8],[10.72,5.05,10.82,8.8],[10.82,6.05,13.8,6.15],[12.46,6.15,12.56,8.8]];
   // the WC1 / WC2 partition stops at the top of the WC slab (+2.5): the storage loft above runs across both WCs
   // The ancestor room has no door: the middle wall between it and the living room (THO_SCREEN) is a wooden slatted
   // partition (vách gỗ nan) up to the ceiling with an open 0.8 m passage; only the strip above the ceiling is masonry.
@@ -617,18 +618,18 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
     B(cx-0.2,zc-s*0.21,cx+0.2,zc-s*0.17,0.46,0.92,chairSeat);
     for(const [dx,dz] of [[-0.18,-0.18],[0.18,-0.18],[-0.18,0.18],[0.18,0.18]])Cy(cx+dx,0.2,zc+dz,0.012,0.012,0.4,chrome);
     if(axis==='z')seat(cx,zc-s*0.09,s>0?0:Math.PI,0.46,'desk');else seat(zc-s*0.09,cx,s>0?Math.PI/2:-Math.PI/2,0.46,'desk');}
-  obj('banHoc1','Bàn học + ghế','Phòng ngủ 1',true,()=>desk(5.5,6.5,8.8,1));                 // north-east corner, beside the window
+  obj('banHoc1','Bàn học + ghế','Phòng ngủ 1',true,()=>desk(2.64,3.64,8.8,1));               // back corner by the thờ wall, where the TV was (owner's choice)
   obj('banHoc2','Bàn học + ghế','Phòng ngủ 2',true,()=>desk(9.72,10.72,8.8,1));               // as PN1: under the AC, back corner by the lavabo / WC wall, beside the window
   obj('banHoc3','Bàn học + ghế','Phòng ngủ 3',true,()=>desk(10.06,11.06,0.2,-1));
   obj('giuong3','Giường + tab đầu giường','Phòng ngủ 3',true,()=>{bed(12.0,0.2,13.8,2.2,'N');box(11.55,0.2,12.0,0.65,0,0.5,wood);}); // against the west wall, no corner table (owner's choice)
-  obj('giuong1','Giường + 2 tab đầu giường','Phòng ngủ 1',true,()=>{bed(2.71,5.05,4.51,7.05,'N');box(4.51,5.05,4.96,5.5,0,0.5,wood);}); // head to the south wall, along the thờ wall
-  obj('giuong2','Giường + 2 tab đầu giường','Phòng ngủ 2',true,()=>{bed(6.66,5.05,8.46,7.05,'N');box(8.46,5.05,8.91,5.5,0,0.5,wood);}); // as PN1: head to the middle wall, along the PN1 wall
+  obj('giuong1','Giường + 2 tab đầu giường','Phòng ngủ 1',true,()=>{bed(2.6,5.05,4.4,7.05,'N');box(4.4,5.05,4.85,5.5,0,0.5,wood);}); // head to the south wall, along the thờ wall
+  obj('giuong2','Giường + 2 tab đầu giường','Phòng ngủ 2',true,()=>{bed(6.5,5.05,8.3,7.05,'N');box(8.3,5.05,8.75,5.5,0,0.5,wood);}); // as PN1: head to the middle wall, along the PN1 wall
   // Án gian thờ (client's photo): 1.97 long × 0.97 deep × 1.27 high to the top of the scrolled ends, back to the PN1
   // wall and facing the front window. Thick legs on hoof feet, a top board with raised scrolled ends over a Greek-key
   // frieze, an apron with three carved panels, fretwork (chữ công) with a lotus panel in the middle and fret
   // brackets down the legs; a small two-door cabinet underneath. Local coords: u along the length from za, v depth
   // from the front face xf.
-  const AL=1.97,AD=0.97,axf=2.55-AD,aza=6.925-AL/2,ayT=1.147;
+  const AL=1.97,AD=0.97,axf=2.44-AD,aza=6.925-AL/2,ayT=1.147;
   const aWood=new THREE.MeshStandardMaterial({color:0x7a3a20,roughness:0.55}),aDark=new THREE.MeshStandardMaterial({color:0x5c2a15,roughness:0.6}),
     aLight=new THREE.MeshStandardMaterial({color:0x8e4a2a,roughness:0.5}),aBrass=new THREE.MeshStandardMaterial({color:0xd2a83c,roughness:0.28,metalness:0.85});
   const AB=(u0:number,u1:number,v0:number,v1:number,y0:number,y1:number,mat:THREE.MeshStandardMaterial,edges=false)=>box(axf+v0,aza+u0,axf+v1,aza+u1,y0,y1,mat,edges);
@@ -826,7 +827,7 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
       gr.rotation.y=c;w.leaves.push({g:gr,c,o:c+d*0.95,t:c});m.userData.win=w;kn.userData.win=w;clickables.push(m,kn);add(gr);}
     wardrobes.push(w);}
   obj('tuAo3','Tủ quần áo','Phòng ngủ 3',false,()=>wardrobe(11.8,3.15,13.8,3.95,'-z'));
-  obj('tuAo1','Tủ quần áo','Phòng ngủ 1',false,()=>wardrobe(5.9,5.25,6.5,7.15,'-x'));   // in front of the 200 brick that hides the (6.0, 5) column, along the PN2 wall (owner's choice)
+  obj('tuAo1','Tủ quần áo','Phòng ngủ 1',false,()=>wardrobe(5.68,7.0,6.28,8.8,'-x'));   // back corner under the AC, along the PN2 wall, in front of the (6.39, 8.9) column (owner's choice)
   obj('tuAo2','Tủ quần áo','Phòng ngủ 2',false,()=>wardrobe(10.12,5.05,10.72,6.95,'-x'));  // as PN1: front corner along the lavabo / WC wall, the door right beside it
   /** Wine cabinet in the living-room corner, in line with the TV unit: same depth, as tall as the partition (vh),
    *  front facing the living room (-x) like the TV wall. Built in local coords u (along the front, from the facade
@@ -926,8 +927,8 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
   tileG.add(new THREE.Mesh(g,mat||roofMat));tileG.add(new THREE.LineSegments(new THREE.EdgesGeometry(g,20),lmat||roofLine));
   cap(RL,capTo<R?P(Math.max(L,capTo),r,zm):RR,cm);if(hl){cap(A,RL,cm);const f=Math.min(1,dSkip/half);cap(D.map((v,i)=>v+(RL[i]-v)*f),RL,cm);}if(hr){cap(B,RR,cm);cap(C,RR,cm);}
   return {L,R,r,zm};}
-  // main roof minus the flat-roof corner (clipped where x > FX and z > FZ)
-  const flatPlanes=[new THREE.Plane(new THREE.Vector3(-1,0,0),FX-7),new THREE.Plane(new THREE.Vector3(0,0,-1),FZ-4.5)];
+  // main roof minus the flat-roof notch (clipped where x > FX and FZ < z < FZ1)
+  const flatPlanes=[new THREE.Plane(new THREE.Vector3(-1,0,0),FX-7),new THREE.Plane(new THREE.Vector3(0,0,-1),FZ-4.5),new THREE.Plane(new THREE.Vector3(0,0,1),-(FZ1-4.5))];
   const clipF=<T extends THREE.Material>(m:T)=>{const c=m.clone() as T;c.clippingPlanes=flatPlanes;c.clipIntersection=true;return c;};
   // the thờ wing shares the main roof's north eave, so their north faces are one plane up to where the wing's ridge
   // meets the main roof: no main hip cap along that stretch
@@ -953,46 +954,71 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
     const TI=0.08;
     fb(X0+TI,Z0+TI,X1-TI,Z0+TI+0.06,E1);fb(X0+TI,Z1-TI-0.06,X1-TI,Z1-TI,E1);fb(X1-TI-0.06,Z0+TI,X1-TI,Z1-TI,E1);fb(X0+TI,Z0+TI,X0+TI+0.06,mz(0.3),E1);if(RT.Z1<Z1)fb(X0+TI,RT.Z1,X0+TI+0.06,Z1-TI,E1); // front edge where it shows above the lower porch roof
     sf(X0+TI,Z0+TI,X1-TI,hz0,E1);sf(X0+TI,hz1,X1-TI,Z1-TI,E1);sf(hx1,Z0+TI,X1-TI,Z1-TI,E1);noMap=false;}
-  {// ---- flat roof over the WC block + 1500 L stainless water tank (horizontal, Φ1140 x L1750, on its stand) ----
-    noMap=true;const X1=RF.X1,Z1=RF.Z1,slab=M(0xbdbab3),wallC=M(map.color('wall'));
-    box(FX,FZ,X1,Z1,E1-0.12,E1,slab,true,null,roofG);                                   // slab, top at the eave line
-    box(FX,Z1-0.1,X1,Z1,E1,E1+0.3,wallC,true,null,roofG);box(X1-0.1,FZ,X1,Z1-0.1,E1,E1+0.3,wallC,true,null,roofG); // low parapet
-    // close the cut faces of the hip roof (a white gable wall along x = FX and z = FZ, up to the roof surface)
+  {// ---- flat roof notch in the west hip + 1500 L stainless water tank (horizontal, Φ1140 x L1750, on its stand) ----
+    noMap=true;const X1=RF.X1,slab=M(0xbdbab3),wallC=M(map.color('wall'));
+    box(FX,FZ,X1,FZ1,E1-0.12,E1,slab,true,null,roofG);                                   // slab, top at the eave line
+    // low parapet on the eave side, open where the ladder comes up onto the walkway
+    const RA=ROOF_ACCESS,LZ0=mz(RA.LADDER[0]),LZ1=mz(RA.LADDER[1]);
+    box(X1-0.1,FZ,X1,LZ0-0.03,E1,E1+0.3,wallC,true,null,roofG);box(X1-0.1,LZ1+0.03,X1,FZ1,E1,E1+0.3,wallC,true,null,roofG);
+    box(FX,FZ,X1-0.1,FZ+0.1,E1,E1+0.3,wallC,true,null,roofG);box(FX,FZ1-0.1,X1-0.1,FZ1,E1,E1+0.3,wallC,true,null,roofG);
+    // close the cut faces of the hip roof (white gable walls along x = FX, z = FZ and z = FZ1, up to the roof surface)
     const hR=(x:number,z:number)=>E1+Math.max(0,Math.min(x-RF.X0,z-RF.Z0,RF.Z1-z,RF.X1-x))*RF.t;
-    const gable=(alongZ:boolean)=>{const a0=alongZ?FZ:FX,a1=alongZ?Z1:X1,n=40,pos:number[]=[];
-      for(let i=0;i<n;i++){const p=a0+(a1-a0)*i/n,q=a0+(a1-a0)*(i+1)/n,hp=alongZ?hR(FX,p):hR(p,FZ),hq=alongZ?hR(FX,q):hR(q,FZ);
-        const v=(a:number,y:number)=>alongZ?[FX-7,y,a-4.5]:[a-7,y,FZ-4.5];
-        pos.push(...v(p,E1),...v(q,E1),...v(q,hq),...v(p,E1),...v(q,hq),...v(p,hp));}
+    // hole: [from, to, top] along the wall, left open (the roof access door)
+    const gable=(alongZ:boolean,at:number,hole?:[number,number,number])=>{const a0=alongZ?FZ:FX,a1=alongZ?FZ1:X1,n=40,pos:number[]=[];
+      const br=[...Array.from({length:n+1},(_,i)=>a0+(a1-a0)*i/n),...(hole?[hole[0],hole[1]]:[])].sort((p,q)=>p-q);
+      for(let i=0;i+1<br.length;i++){const p=br[i],q=br[i+1];if(q-p<1e-6)continue;const hp=alongZ?hR(at,p):hR(p,at),hq=alongZ?hR(at,q):hR(q,at);
+        const v=(a:number,y:number)=>alongZ?[at-7,y,a-4.5]:[a-7,y,at-4.5],m=(p+q)/2,y0=hole&&m>hole[0]&&m<hole[1]?hole[2]:E1;
+        pos.push(...v(p,y0),...v(q,y0),...v(q,hq),...v(p,y0),...v(q,hq),...v(p,hp));}
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();
       tileG.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:map.color('wall'),roughness:0.85,side:THREE.DoubleSide})));};   // the hip roof's cut face: part of the tile roof
-    gable(true);gable(false);
-    // the tank (over the WC block, lying along x) on a 1.55 m steel stand, so it sits above the solar heater it feeds
-    const tx=(mx(TANK.x0)+mx(TANK.x1))/2-7,tz=mz(TANK.z)-4.5,R=0.57,TL=1.75,cy=TANK.bottom+R;
+    const HX0=mx(RA.HATCH[0]),HX1=mx(RA.HATCH[1]),HT=E1+RA.HATCH_TOP;
+    gable(true,FX);gable(false,FZ,[HX0,HX1,HT]);gable(false,FZ1);
+    // ---- roof access (owner's choice): walkway grating along the notch's south side, a steel ladder up the west gable
+    // wall from the apron, and a steel access door (cửa thăm mái 700 × 1250) into the roof space in the south gable
+    const steelD=M(0x4f555b),grate=M(0x6d7277),WZ1=mz(RA.WALK_Z1);
+    box(FX+0.02,FZ+0.1,X1-0.1,WZ1,E1,E1+0.03,grate,true,null,roofG);
+    for(let x=FX+0.15;x<X1-0.15;x+=0.25)box(x,FZ+0.1,x+0.01,WZ1,E1+0.03,E1+0.035,steelD,false,null,roofG);
+    {const fr=0.05;box(HX0-fr,FZ-0.02,HX0,FZ+0.06,E1,HT+fr,steelD,true,null,tileG);box(HX1,FZ-0.02,HX1+fr,FZ+0.06,E1,HT+fr,steelD,true,null,tileG);
+      box(HX0,FZ-0.02,HX1,FZ+0.06,HT,HT+fr,steelD,true,null,tileG);
+      const w:Win={leaves:[],open:false,x:(HX0+HX1)/2-7,z:FZ-4.5,half:(HX1-HX0)/2,name:'cửa thăm mái'},lw=HX1-HX0-0.01,gr=new THREE.Group();gr.position.set(HX0-7,E1,FZ+0.07-4.5);
+      const geo=new THREE.BoxGeometry(lw,RA.HATCH_TOP-0.01,0.03),m=new THREE.Mesh(geo,M(0x7c8288));m.position.set(lw/2,RA.HATCH_TOP/2,0);gr.add(m);
+      const ed=new THREE.LineSegments(new THREE.EdgesGeometry(geo),roofLine);ed.position.copy(m.position);gr.add(ed);
+      const kn=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.03,0.03),M(0x2b2d30));kn.position.set(lw-0.08,0.7,0.03);gr.add(kn);
+      w.leaves.push({g:gr,c:0,o:-1.45,t:0});m.userData.win=w;kn.userData.win=w;clickables.push(m,kn);tileG.add(gr);windows.push(w);}
+    {// steel ladder (thang thép) on brackets, outside the eave, its rails carried up past the parapet as hand-holds
+      const LX=mx(14)+0.78,YB=GROUND+0.75,YT=E1+1.1;
+      for(const z of [LZ0,LZ1]){box(LX-0.02,z-0.02,LX+0.02,z+0.02,YB,YT,steelD,true);
+        box(X1-0.25,z-0.02,LX+0.02,z+0.02,YT-0.04,YT,steelD,false,null,roofG);box(X1-0.27,z-0.02,X1-0.23,z+0.02,E1,YT,steelD,false,null,roofG);
+        for(const y of [0.6,1.6,2.6,E1-0.25])box(mx(14),z-0.015,LX-0.02,z+0.015,y,y+0.04,steelD,false);}
+      for(let y=YB+0.3;y<E1+0.35;y+=0.3){const r=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,LZ1-LZ0,8),steelD);r.rotation.x=Math.PI/2;r.position.set(LX-7,y,(LZ0+LZ1)/2-4.5);scene.add(r);}}
+    // the tank (on the flat-roof notch, lying along z) on a 1.55 m steel stand, so it sits above the solar heater it feeds
+    const tx=mx(TANK.x)-7,tz=(mz(TANK.z0)+mz(TANK.z1))/2-4.5,R=0.57,TL=1.75,cy=TANK.bottom+R;
     const inox=new THREE.MeshStandardMaterial({color:0xe8ebee,roughness:0.3,metalness:0.35}); // no env map: keep it light
-    const body=new THREE.Mesh(new THREE.CylinderGeometry(R,R,TL,32),inox);body.rotation.z=Math.PI/2;body.position.set(tx,cy,tz);roofG.add(body);
-    for(const sx of [-1,1]){const e=new THREE.Mesh(new THREE.SphereGeometry(R,32,16,0,Math.PI*2,0,Math.PI/2),inox);e.scale.set(1,0.18,1);
-      e.rotation.z=-sx*Math.PI/2;e.position.set(tx+sx*TL/2,cy,tz);roofG.add(e);
-      for(const b of [-0.5,0.5]){const r=new THREE.Mesh(new THREE.TorusGeometry(R+0.005,0.012,6,40),inox);r.rotation.y=Math.PI/2;r.position.set(tx+sx*TL*0.33+b*0.05,cy,tz);roofG.add(r);}}
+    const body=new THREE.Mesh(new THREE.CylinderGeometry(R,R,TL,32),inox);body.rotation.x=Math.PI/2;body.position.set(tx,cy,tz);roofG.add(body);
+    for(const sz of [-1,1]){const e=new THREE.Mesh(new THREE.SphereGeometry(R,32,16,0,Math.PI*2,0,Math.PI/2),inox);e.scale.set(1,0.18,1);
+      e.rotation.x=sz*Math.PI/2;e.position.set(tx,cy,tz+sz*TL/2);roofG.add(e);
+      for(const b of [-0.5,0.5]){const r=new THREE.Mesh(new THREE.TorusGeometry(R+0.005,0.012,6,40),inox);r.position.set(tx,cy,tz+sz*TL*0.33+b*0.05);roofG.add(r);}}
     const lid=new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.2,0.08,24),inox);lid.position.set(tx,cy+R+0.02,tz);roofG.add(lid);
     const stand=M(0x8d9399),TB=TANK.bottom;
-    for(const sx of [-0.8,0.8])for(const sz of [-0.55,0.55])box(tx+sx-0.03+7,tz+sz-0.03+4.5,tx+sx+0.03+7,tz+sz+0.03+4.5,E1,TB,stand,true,null,roofG);
-    for(const sz of [-0.55,0.55]){box(tx-0.83+7,tz+sz-0.03+4.5,tx+0.83+7,tz+sz+0.03+4.5,TB-0.06,TB,stand,false,null,roofG);box(tx-0.83+7,tz+sz-0.02+4.5,tx+0.83+7,tz+sz+0.02+4.5,E1+0.5,E1+0.54,stand,false,null,roofG);}
-    for(const sx of [-0.8,0,0.8])box(tx+sx-0.03+7,tz-0.58+4.5,tx+sx+0.03+7,tz+0.58+4.5,TB-0.06,TB,stand,false,null,roofG);
+    for(const sx of [-0.55,0.55])for(const sz of [-0.8,0.8])box(tx+sx-0.03+7,tz+sz-0.03+4.5,tx+sx+0.03+7,tz+sz+0.03+4.5,E1,TB,stand,true,null,roofG);
+    for(const sx of [-0.55,0.55]){box(tx+sx-0.03+7,tz-0.83+4.5,tx+sx+0.03+7,tz+0.83+4.5,TB-0.06,TB,stand,false,null,roofG);box(tx+sx-0.02+7,tz-0.83+4.5,tx+sx+0.02+7,tz+0.83+4.5,E1+0.5,E1+0.54,stand,false,null,roofG);}
+    for(const sz of [-0.8,0,0.8])box(tx-0.58+7,tz+sz-0.03+4.5,tx+0.58+7,tz+sz+0.03+4.5,TB-0.06,TB,stand,false,null,roofG);
     const pipeM=M(0xe9e9e9),dp=(x:number,y0:number,y1:number,z:number)=>{const p=new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,y1-y0,10),pipeM);p.position.set(x,(y0+y1)/2,z);roofG.add(p);};
-    dp(mx(12.91)-7,E1,TB,tz);dp(mx(11.55)-7,E1+0.65,TB,tz);
-    // solar water heater (bình năng lượng mặt trời): horizontal inox tank on top, a row of vacuum tubes sloping down
-    // towards the south, steel frame. Its tank top stays below the main tank's bottom (gravity feed).
-    {const sx0=mx(SOLAR.x0)-7,sx1=mx(SOLAR.x1)-7,scx=(sx0+sx1)/2,sL=sx1-sx0,stz=mz(SOLAR.tankZ)-4.5,sty=SOLAR.tankY,sR=0.235;
-      const st=new THREE.Mesh(new THREE.CylinderGeometry(sR,sR,sL,28),inox);st.rotation.z=Math.PI/2;st.position.set(scx,sty,stz);roofG.add(st);
-      for(const e of [-1,1]){const c=new THREE.Mesh(new THREE.CylinderGeometry(sR+0.01,sR+0.01,0.03,28),M(0x9aa1a8));c.rotation.z=Math.PI/2;c.position.set(scx+e*sL/2,sty,stz);roofG.add(c);}
-      const fz=mz(SOLAR.z0)-4.5,fy=E1+0.35,tubeM=new THREE.MeshStandardMaterial({color:0x1b2a3a,roughness:0.15,metalness:0.5});
-      const a=new THREE.Vector3(0,sty-0.12,stz-0.12),b=new THREE.Vector3(0,fy,fz),L=a.distanceTo(b),q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),b.clone().sub(a).normalize());
-      const n=18;for(let i=0;i<n;i++){const x=sx0+0.08+(sL-0.16)*i/(n-1),t=new THREE.Mesh(new THREE.CylinderGeometry(0.029,0.029,L,12),tubeM);
-        t.position.set(x,(a.y+b.y)/2,(a.z+b.z)/2);t.quaternion.copy(q);roofG.add(t);}
-      const rail=(y:number,z:number)=>box(sx0+7,z-0.025+4.5,sx1+7,z+0.025+4.5,y-0.025,y+0.025,stand,false,null,roofG);
-      rail(fy-0.04,fz);rail(sty-0.3,stz);
-      for(const x of [sx0+0.05,sx1-0.05]){box(x-0.02+7,fz-0.02+4.5,x+0.02+7,fz+0.02+4.5,E1,fy,stand,false,null,roofG);box(x-0.02+7,stz-0.02+4.5,x+0.02+7,stz+0.02+4.5,E1,sty-0.2,stand,false,null,roofG);}
-      dp(mx(13.15)-7,E1,sty-sR,stz);}
+    dp(mx(12.3)-7,E1,TB,mz(5.3)-4.5);dp(mx(11.6)-7,E1+0.65,TB,mz(3.75)-4.5);
+    // solar water heater (bình năng lượng mặt trời), facing west (owner's choice): horizontal inox tank along z on the
+    // east side, a row of vacuum tubes sloping down towards the west, steel frame. Its tank top stays below the main
+    // tank's bottom (gravity feed).
+    {const sz0=Math.min(mz(SOLAR.z0),mz(SOLAR.z1))-4.5,sz1=Math.max(mz(SOLAR.z0),mz(SOLAR.z1))-4.5,scz=(sz0+sz1)/2,sL=sz1-sz0,stx=mx(SOLAR.tankX)-7,sty=SOLAR.tankY,sR=0.235;
+      const st=new THREE.Mesh(new THREE.CylinderGeometry(sR,sR,sL,28),inox);st.rotation.x=Math.PI/2;st.position.set(stx,sty,scz);roofG.add(st);
+      for(const e of [-1,1]){const c=new THREE.Mesh(new THREE.CylinderGeometry(sR+0.01,sR+0.01,0.03,28),M(0x9aa1a8));c.rotation.x=Math.PI/2;c.position.set(stx,sty,scz+e*sL/2);roofG.add(c);}
+      const fx=mx(SOLAR.footX)-7,fy=E1+0.35,tubeM=new THREE.MeshStandardMaterial({color:0x1b2a3a,roughness:0.15,metalness:0.5});
+      const a=new THREE.Vector3(stx+0.12,sty-0.12,0),b=new THREE.Vector3(fx,fy,0),L=a.distanceTo(b),q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),b.clone().sub(a).normalize());
+      const n=18;for(let i=0;i<n;i++){const z=sz0+0.08+(sL-0.16)*i/(n-1),t=new THREE.Mesh(new THREE.CylinderGeometry(0.029,0.029,L,12),tubeM);
+        t.position.set((a.x+b.x)/2,(a.y+b.y)/2,z);t.quaternion.copy(q);roofG.add(t);}
+      const rail=(y:number,x:number)=>box(x-0.025+7,sz0+4.5,x+0.025+7,sz1+4.5,y-0.025,y+0.025,stand,false,null,roofG);
+      rail(fy-0.04,fx);rail(sty-0.3,stx);
+      for(const z of [sz0+0.05,sz1-0.05]){box(fx-0.02+7,z-0.02+4.5,fx+0.02+7,z+0.02+4.5,E1,fy,stand,false,null,roofG);box(stx-0.02+7,z-0.02+4.5,stx+0.02+7,z+0.02+4.5,E1,sty-0.2,stand,false,null,roofG);}
+      dp(stx,E1,sty-sR,mz(5.3)-4.5);}
     noMap=false;}
   {// sub-roof fascia + soffits (porch ceiling), in edited coords like the main roof's
     const wx=mx(1.0),hz0=mz(0),hz9=mz(4.95);noMap=true;
@@ -1022,10 +1048,10 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
     const washTex=tex(g=>{g.translate(64,128);g.scale(0.38,1);const r=g.createRadialGradient(0,0,6,0,0,128);r.addColorStop(0,'rgba(255,226,170,1)');r.addColorStop(0.4,'rgba(255,210,150,.5)');r.addColorStop(1,'rgba(255,200,140,0)');g.fillStyle=r;g.fillRect(-180,-128,360,256);});
     const glowMat=(map:THREE.Texture,o:number)=>new THREE.MeshBasicMaterial({map,transparent:true,opacity:o,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,fog:false});
     const cone=glowMat(coneTex,0.85),wash=glowMat(washTex,0.95);
-    // three outdoor groups, each on its own switch by the main door (owner's choice): porch ceiling light, wall washers, eave downlights
+    // outdoor groups (owner's choice): porch ceiling light and wall washers on switches by the main door; the eave
+    // downlights in three groups by side (electrical.ts OUT_EAVE_*)
     const grp=(k:string,bm:THREE.MeshBasicMaterial)=>{bm.userData.off=bm.userData.off??0x9a9a9a;const R={points:[],glows:[],bulb:bm} as HouseLights['rooms'][string];lights.rooms[k]=R;return R;};
-    const eaveR=grp(OUT_EAVE,new THREE.MeshBasicMaterial({color:0x9a9a9a})),washR=grp(OUT_WASH,new THREE.MeshBasicMaterial({color:0x9a9a9a})),porchR=grp(OUT_PORCH,porchLamp);
-    const bulb=eaveR.bulb;
+    const eaveR=grp(OUT_EAVE_FRONT,new THREE.MeshBasicMaterial({color:0x9a9a9a})),eaveL=grp(OUT_EAVE_LEFT,new THREE.MeshBasicMaterial({color:0x9a9a9a})),eaveB=grp(OUT_EAVE_BACK,new THREE.MeshBasicMaterial({color:0x9a9a9a})),washR=grp(OUT_WASH,new THREE.MeshBasicMaterial({color:0x9a9a9a})),porchR=grp(OUT_PORCH,porchLamp);
     const discGeo=new THREE.CylinderGeometry(0.045,0.045,0.012,16);
     /** Glow plane on a wall face: n = outward normal ('+x' etc.), centred at (x, y, z) world. */
     const glowOn=(mat:THREE.Material,w:number,h:number,x:number,y:number,z:number,n:Dir,R=eaveR)=>{
@@ -1033,16 +1059,16 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
       m.renderOrder=5;m.visible=false;scene.add(m);R.glows.push(m);};
     /** Downlights spread evenly along [a0, a1] (edited plan coords) at `at` across; wall: face to wash and its range. */
     // E: that roof's eave (the three roofs step down), so each row sits in its own soffit
-    const row=(axis:'x'|'z',a0:number,a1:number,at:number,wall?:{face:number;n:Dir;from:number;to:number},E=E1)=>{const SOF=E-0.15;
+    const row=(axis:'x'|'z',a0:number,a1:number,at:number,wall?:{face:number;n:Dir;from:number;to:number},E=E1,R=eaveR)=>{const SOF=E-0.15,bulb=R.bulb,key=R===eaveL?OUT_EAVE_LEFT:R===eaveB?OUT_EAVE_BACK:OUT_EAVE_FRONT;
       if(a1-a0<0.3)return;const n=Math.max(1,Math.round((a1-a0)/spacing));
       for(let i=0;i<n;i++){const a=a0+(i+0.5)*(a1-a0)/n,[x,z]=axis==='x'?[a,at]:[at,a];
-        const d=new THREE.Mesh(discGeo,bulb);d.position.set(x-7,SOF-0.006,z-4.5);scene.add(d);lights.downlights++;lights.fixtures.push({x,z,kind:'eave',room:OUT_EAVE});
+        const d=new THREE.Mesh(discGeo,bulb);d.position.set(x-7,SOF-0.006,z-4.5);scene.add(d);lights.downlights++;lights.fixtures.push({x,z,kind:'eave',room:key});
         if(wall&&a>=wall.from&&a<=wall.to){const off={'+z':0.06,'-z':-0.06,'+x':0.06,'-x':-0.06}[wall.n];
-          if(axis==='x')glowOn(cone,1.0,1.9,x-7,SOF-0.95,wall.face+off-4.5,wall.n);else glowOn(cone,1.0,1.9,wall.face+off-7,SOF-0.95,z-4.5,wall.n);}}};
+          if(axis==='x')glowOn(cone,1.0,1.9,x-7,SOF-0.95,wall.face+off-4.5,wall.n,R);else glowOn(cone,1.0,1.9,wall.face+off-7,SOF-0.95,z-4.5,wall.n,R);}}};
     const hx0=mx(1.0),hx14=mx(14),hz9=mz(9);
-    row('x',hx0,RF.X1,(RF.Z0+0)/2,{face:0,n:'-z',from:hx0,to:hx14});                 // main roof, facade side
+    row('x',hx0,RF.X1,(RF.Z0+0)/2,{face:0,n:'-z',from:hx0,to:hx14},E1,eaveL);       // main roof, facade side (left of the house: kitchen switch)
     row('x',mx(4.0),RF.X1,(hz9+RF.Z1)/2,{face:hz9,n:'+z',from:0,to:hx14});           // main roof, back
-    row('z',RF.Z0,RF.Z1,(hx14+RF.X1)/2,{face:hx14,n:'+x',from:0,to:hz9});             // main roof, west end
+    row('z',RF.Z0,RF.Z1,(hx14+RF.X1)/2,{face:hx14,n:'+x',from:0,to:hz9},E1,eaveB);   // main roof, west end (back of the house: corridor switch)
     row('x',RT.X0,mx(4.0),(hz9+RT.Z1)/2,{face:hz9,n:'+z',from:0,to:hx14},E2);        // ancestor-room roof, back
     row('z',Math.max(RT.Z0,RP.Z1),RT.Z1,(RT.X0+mx(THO_X))/2,{face:mx(THO_X),n:'-x',from:mz(4.95),to:hz9},E2); // ancestor-room roof, east
     row('z',RP.Z0,RP.Z1,(RP.X0+mx(-0.8-PO))/2,undefined,E3);                                  // porch roof, east (over the yard)
@@ -1096,8 +1122,10 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
     const indoorBulb=new THREE.MeshBasicMaterial({color:0xf2f2f2});indoorBulb.userData={off:0xf2f2f2,oneSided:true};
     const ringMat=new THREE.MeshStandardMaterial({color:0xd9d9d9,roughness:0.4,metalness:0.4});ringMat.userData.oneSided=true;
     const disc=(r:number,mat:THREE.Material,x:number,y:number,z:number)=>{const m=new THREE.Mesh(new THREE.CircleGeometry(r,24),mat);m.rotation.x=Math.PI/2;m.position.set(x-7,y,z-4.5);scene.add(m);};
-    // downlight Φ75 (a plain disc), spotlight Φ90 (a ring with a recessed lens), owner's sizes
-    const down=(x:number,z:number,y:number,bm:THREE.Material,room:string)=>{disc(0.055,ringMat,x,y-0.003,z);disc(0.0375,bm,x,y-0.006,z);lights.indoor++;lights.fixtures.push({x,z,kind:'down',room});};
+    // downlight Φ75 (a plain disc; Φ90 in the living room, kitchen and corridor), spotlight Φ90 (a ring with a recessed
+    // lens), owner's sizes
+    const D90=['Phòng khách','Bếp + ăn','Hành lang'];
+    const down=(x:number,z:number,y:number,bm:THREE.Material,room:string)=>{const b=D90.includes(room);disc(b?0.065:0.055,ringMat,x,y-0.003,z);disc(b?0.045:0.0375,bm,x,y-0.006,z);lights.indoor++;lights.fixtures.push({x,z,kind:'down',room});};
     const spotMat=M(0x2b2d30);spotMat.userData.oneSided=true;
     const spot=(x:number,z:number,y:number,bm:THREE.Material,room:string)=>{disc(0.065,ringMat,x,y-0.003,z);disc(0.045,spotMat,x,y-0.005,z);disc(0.028,bm,x,y-0.007,z);lights.indoor++;lights.fixtures.push({x,z,kind:'spot',room});};
     const DIRV:Record<Dir,[number,number]>={'+x':[1,0],'-x':[-1,0],'+z':[0,1],'-z':[0,-1]};
@@ -1204,12 +1232,15 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
       const wc=lines.find(l=>l.axis==='z'&&Math.abs(l.at-12.51)<0.01);if(wc)wc.a0=5.0;
       // no tie beam along the bedroom-3 / corridor wall (z = 4), by the owner's choice; it keeps its ground beam
       const cor=lines.find(l=>l.axis==='x'&&Math.abs(l.at-4)<0.01);if(cor)cor.noTie=true;
+      // no tie beams on top of the WC walls either (owner's choice, the tank moved off the WC block): the Lavabo / WC
+      // wall (z = 6.1) and the WC1 / WC2 partition (x = 12.51) keep only their ground beams
+      for(const l of lines)if((l.axis==='x'&&Math.abs(l.at-6.1)<0.01)||(l.axis==='z'&&Math.abs(l.at-12.51)<0.01))l.noTie=true;
       // the thờ / PN1 wall (x 2.55..2.71) and the PN1 / PN2 wall (x 6.4..6.56) are built out to the face of their
       // columns on the PN1 / PN2 side, so the columns at (2.6, 5) and (6.45, 5) do not show in those rooms; their
       // beams stay on the column lines
       // the PN2 / lavabo-WC wall keeps 100 mm; its columns move to x = 10.83 instead (owner's choice), flush with the PN2
       // face (10.72) and standing out on the lavabo / WC side, so nothing shows in PN2 and WC1 stays 1.6 m
-      for(const [wc,cl] of [[2.63,2.6],[10.77,10.83]]){const l=lines.find(l=>l.axis==='z'&&Math.abs(l.at-wc)<0.01);if(l)l.at=cl;}}
+      for(const [wc,cl] of [[2.52,2.49],[6.42,6.39],[10.77,10.83]]){const l=lines.find(l=>l.axis==='z'&&Math.abs(l.at-wc)<0.01);if(l)l.at=cl;}}
     const pts:[number,number][]=[];
     const addPt=(x:number,z:number)=>{if(!pts.some(p=>Math.abs(p[0]-x)<0.3&&Math.abs(p[1]-z)<0.3))pts.push([x,z]);};
     // openings on a line (default coords, along the line), to keep columns out of them
@@ -1236,9 +1267,15 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
     // west gable (owner's choice): one column at the middle-wall junction (13.9, 5) instead of (13.9, 4) and (13.9, 6.1)
     // the PN1 corner column moved from (2.6, 5) to the main-door wall corner (1.1, 5), and the PN1 / PN2 one on the
     // middle wall from (6.45, 5) to (6.0, 5), in line with the living room's TV wall (owner's choices; walls unchanged)
-    // the ancestor room's porch corner column (THO_X, 5) is back: the porch columns are on their own axes now (owner's
-    // drawing), so nothing else carries the middle-wall beam's east end
-    for(const p of [[1.1,0.1],[13.9,0.1],[13.9,5],[THO_X+0.1,5],[1.1,5],[6.0,5],[10.83,5],[THO_X+0.1,8.9],[2.6,8.9],[6.58,8.9],[10.83,8.9],[13.9,8.9]])addPt(p[0],p[1]);
+    // PN1 / PN2 (owner's choice): the PN1 / PN2 wall (x 6.34..6.5), its columns (6.39, 5) and (6.39, 8.9) and its beams
+    // (ground + tie, line x 6.39) all sit on the PN1 side, flush with the PN2 face (6.5), so PN2 is clear and wider; the
+    // columns stand out ~60 mm in PN1. The 200 brick fill that hid the old (6.0, 5) column is gone and the beam over the
+    // living room's TV wall (x 6.0) lands on the middle-wall beam
+    // latest (owner's choice): no column at the living-room corner (1.1, 5); the ancestor room has its two middle-wall
+    // corner columns, (THO_X+0.1, 5) by the porch (the porch's north beam links to it) and (2.49, 5) at the PN1 wall; the thờ / PN1
+    // wall (x 2.44..2.60, moved 110 into the ancestor room so PN1 is 14 m², owner's choice) is flush with the columns'
+    // PN1 face, so the columns (2.49, 5 / 8.9) stand out ~60 mm in the ancestor room only
+    for(const p of [[1.1,0.1],[13.9,0.1],[13.9,5],[THO_X+0.1,5],[2.49,5],[6.39,5],[10.83,5],[THO_X+0.1,8.9],[2.49,8.9],[6.39,8.9],[10.83,8.9],[13.9,8.9]])addPt(p[0],p[1]);
     const cross:Line[]=[];
     const MID=6.0;addPt(MID,0.1);cross.push({axis:'z',at:MID,a0:0.1,a1:5.0});
     addPt(10,0.1);
@@ -1323,17 +1360,18 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
     const SLAB=0.1,THO_TOP=E2,FAS=0.06;   // slab thickness, the cornice (phào) on the slab edge
     const slabMat=M(0xb9b6ae),slabGhost=new THREE.MeshStandardMaterial({color:0x9fa4aa,transparent:true,opacity:0.3,depthWrite:false});
     const PCX=-0.625-PORCH_OUT; // the porch roof / slab reference line (the columns now stand further out, PORCH_COL)
-    for(const [x0,z0,x1,z1,y] of [[1.0,0.2,10.72,9.0,E1],[10.72,0.2,14.0,6.05,E1],[4.0,0,14.0,0.2,E1],[THO_X,5.05,1.0,9.0,THO_TOP],
+    const FR=FLAT_ROOF;
+    for(const [x0,z0,x1,z1,y] of [[1.0,0.2,FR.x0,9.0,E1],[FR.x0,0.2,14.0,FR.z0,E1],[FR.x0,FR.z1,14.0,9.0,E1],[4.0,0,14.0,0.2,E1],[THO_X,5.05,1.0,9.0,THO_TOP],
       // eave slab (mái đua BTCT): the 600 overhang is measured to the face of the moulded cornice (phào đắp, FAS = 60
       // thick on the slab edge), so the CONCRETE stops 540 out from the outer wall faces (owner's note); the WC corner
-      // has the flat roof slab
-      [0.4+FAS,-0.6+FAS,14.6-FAS,0,E1],[14,0,14.6-FAS,6.05,E1],[THO_X-0.6+FAS,9.0,10.72,9.6-FAS,E1],[THO_X-0.6+FAS,4.35+FAS,THO_X,9.0,E1],[THO_X,4.35+FAS,0.4+FAS,4.95,E1],
+      // has the flat roof slab (the notch over the corridor door)
+      [0.4+FAS,-0.6+FAS,14.6-FAS,0,E1],[14,0,14.6-FAS,FR.z0,E1],[14,FR.z1,14.6-FAS,9.6-FAS,E1],[THO_X-0.6+FAS,9.0,14,9.6-FAS,E1],[THO_X-0.6+FAS,4.35+FAS,THO_X,9.0,E1],[THO_X,4.35+FAS,0.4+FAS,4.95,E1],
       // porch slab under its roof: PORCH_EAVE (710) from the column centres to the cornice face, concrete 650
       [PCX-PORCH_FRONT+FAS,PORCH_SZ-PORCH_EAVE+FAS,1.0,4.95,E3],[PCX-PORCH_FRONT+FAS,4.95,THO_X,PORCH_NZ+PORCH_EAVE-FAS,E3]] as [number,number,number,number,number][]){
       box(x0,z0,x1,z1,y-SLAB,y,slabMat,false,null,roofG);
       const X0=mx(x0),Z0=mz(z0),X1=mx(x1),Z1=mz(z1);sbox(X0,Z0,X1,Z1,y-SLAB,y,slabGhost);roofFrame.slabs.push({x0:X0,z0:Z0,x1:X1,z1:Z1,y});}
     const RDEF:{k:RoofKey;r:typeof RF;E:number;hl:boolean;hr:boolean;ex:(x:number,z:number)=>boolean}[]=[
-      {k:'main',r:RF,E:E1,hl:true,hr:true,ex:(x,z)=>x>FX&&z>FZ},
+      {k:'main',r:RF,E:E1,hl:true,hr:true,ex:(x,z)=>inFlat(x,z)},
       {k:'tho',r:RT,E:E2,hl:true,hr:false,ex:x=>x>thoCut},
       {k:'sanh',r:RP,E:E3,hl:true,hr:false,ex:(x,z)=>x>mx(1.0)&&z>mz(0.2)}];
     type RD=typeof RDEF[number];
@@ -1388,7 +1426,7 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
     for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){const x=gx0+(i+0.5)*C,z=gz0+(j+0.5)*C;let b=-1,bh=-Infinity;
       RDEF.forEach((d,k)=>{const h=hOf(d,x,z);if(h>bh){bh=h;b=k;}});if(b>=0){own[i*nz+j]=b;roofFrame.area[RDEF[b].k]+=C*C;}}
     const O=(i:number,j:number)=>i<0||j<0||i>=nx||j>=nz?-1:own[i*nz+j];
-    const flat=(x:number,z:number)=>x>FX&&z>FZ&&x<RF.X1&&z<RF.Z1;
+    const flat=(x:number,z:number)=>inFlat(x,z)&&x<RF.X1;
     let vEdges=0;const ends:[number,number][]=[];const gutter:[number,number,number][]=[];rainOut.length=0;
     for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){const a=O(i,j);
       for(const [di,dj] of [[1,0],[0,1]]){const b=O(i+di,j+dj);const x=gx0+(i+0.5+di/2)*C,z=gz0+(j+0.5+dj/2)*C;
@@ -1496,7 +1534,9 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
           :[B(0.086,0.086,0.012,plate),B(0.05,0.06,0.008,rocker,0,0,0.012)];
         parts.forEach(m=>{m.userData.lamp=lamp;clickables.push(m);});
         switches.push({room:lamp,x:mx(e.x)-7,z:mz(e.z)-4.5});
-      }else if(e.kind==='heaterSw'){B(0.086,0.086,0.012,plate);B(0.05,0.06,0.008,rocker,0,0,0.012);B(0.008,0.008,0.004,red,0,0.036,0.012);}
+      }else if(e.kind==='breaker'){ // local MCB in a small surface box with a clear cover: body, DIN breaker, black toggle
+        B(0.1,0.16,0.05,plate);B(0.036,0.09,0.012,M(0xf2f2ef),0,0,0.05);B(0.014,0.03,0.01,M(0x222428),0,0.012,0.062);}
+      else if(e.kind==='heaterSw'){B(0.086,0.086,0.012,plate);B(0.05,0.06,0.008,rocker,0,0,0.012);B(0.008,0.008,0.004,red,0,0.036,0.012);}
       else if(e.kind==='socket'){B(0.086,0.086,0.012,plate);for(const dx of [-0.011,0.011])C(0.0045,0.004,hole,dx,0.006,0.013,'z');C(0.004,0.004,hole,0,-0.016,0.013,'z');}
       else if(e.kind==='data'){B(0.086,0.086,0.012,plate);B(0.016,0.012,0.003,hole,-0.016,0,0.012);C(0.007,0.004,hole,0.018,0,0.013,'z');}
       else if(e.kind==='ac'){B(0.85,0.28,0.2,acMat);B(0.76,0.025,0.006,grey,0,-0.105,0.2);B(0.04,0.012,0.004,green,0.33,0.05,0.2);}

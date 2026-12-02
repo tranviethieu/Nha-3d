@@ -3,7 +3,7 @@
 // canvas (so Vietnamese text renders with the system fonts) around off-screen renders from Game.snapshot, and the
 // sheets are packed as JPEG pages into a small hand-written PDF (no PDF library needed).
 import type { Game } from './Game';
-import { COLOR_SPECS, GROUND, MAIN_SIDE, MAIN_TRANSOM, PORCH_COL, PORCH_DROP, PORCH_FRONT, PORCH_SZ, THO_SCREEN, THO_X, WALL_H, fmtM, type Dir } from './layout';
+import { FLAT_ROOF, COLOR_SPECS, GROUND, MAIN_SIDE, MAIN_TRANSOM, PORCH_COL, PORCH_DROP, PORCH_FRONT, PORCH_SZ, THO_SCREEN, THO_X, WALL_H, fmtM, type Dir } from './layout';
 import { CIRCUITS, ELEC, MAIN_BREAKER, SERVICE_IN, type ElecKind } from './electrical';
 import { RAFT as RAFT_CFG, RAFT_RECTS, raftLayout } from './raft';
 import { FLOOR_DRAINS, MANHOLES, PIPES, PIPE_STYLE, ROOF_DRAIN, SEPTIC, SHAFT, SOLAR, TANK, TAPS, VALVES, type PipeKind } from './plumbing';
@@ -305,7 +305,7 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
     }
     // dimension chains (edited plan coords): rooms along each side, then the overall size
     const sx = (x: number) => map.mx(x), sz = (z: number) => map.mz(z);
-    const south = [0, 1.0, 5.95, 9.95, 14].map(sx), north = [0, 2.6, 6.58, 10.77, 12.51, 14].map(sx);
+    const south = [0, 1.0, 5.95, 9.95, 14].map(sx), north = [0, 2.52, 6.42, 10.77, 12.51, 14].map(sx);
     const east = [0, 4.95, 9].map(sz), west = [0, 4.0, 4.95, 6.1, 9].map(sz);
     const chain = (vals: number[], side: 'S' | 'N' | 'E' | 'W', ring: number) => {
       for (let i = 0; i + 1 < vals.length; i++) {
@@ -387,7 +387,7 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
   // After the owner's reference set (mái ngói khung thép trên sàn BTCT): i = 57 %, mái đua 600 / 910, cây chống +
   // cầu phong 40x80x1.8, li tô 30x30x1.4 @ 330. Geometry and quantities come from house.roofFrame.
   const RFm = d.roofFrame, slopeTxt = 'i = 57 %', sl = Math.sqrt(1 + RFm.t * RFm.t);
-  const fxF = map.mx(10.72), fzF = map.mz(6.05);
+  const fxF = map.mx(FLAT_ROOF.x0), fzF = map.mz(FLAT_ROOF.z0), fzF1 = map.mz(FLAT_ROOF.z1);
   const kgM = { box4080: 3.29, box3030: 1.26 };              // kg/m: thép hộp 40x80x1.8, 30x30x1.4
   const mLen = (m: typeof RFm.members[number]) => Math.hypot(m.b[0] - m.a[0], m.b[1] - m.a[1], m.b[2] - m.a[2]);
   const sumLen = (k: string) => RFm.members.filter(m => m.kind === k).reduce((a, m) => a + mLen(m), 0);
@@ -402,8 +402,8 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
     for (const w of d.walls) { const a = planP(map.mx(w[0]), map.mz(w[1])), b = planP(map.mx(w[2]), map.mz(w[3])); g.fillStyle = '#dfe3e8'; g.fillRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])); }
     if (o.slabs) for (const q of RFm.slabs) { const a = planP(q.x0, q.z0), b = planP(q.x1, q.z1); g.fillStyle = 'rgba(160,166,172,.18)'; g.fillRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])); }
     g.fillStyle = INK; for (const [x, z] of RFm.edgePts) { const q = planP(x, z); g.fillRect(q[0] - 1.3, q[1] - 1.3, 2.6, 2.6); }
-    { const a = planP(fxF, fzF), b = planP(F.X1, F.Z1); g.strokeStyle = INK; g.lineWidth = 2; g.setLineDash([12, 8]); g.strokeRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])); g.setLineDash([]);
-      g.fillStyle = SOFT; g.font = `600 16px ${FONT}`; g.textAlign = 'center'; g.fillText('MÁI BẰNG BTCT + TÉC 1500 L', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); g.fillText('(giữ nguyên)', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 22); g.textAlign = 'left'; }
+    { const a = planP(fxF, fzF), b = planP(F.X1, fzF1); g.strokeStyle = INK; g.lineWidth = 2; g.setLineDash([12, 8]); g.strokeRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])); g.setLineDash([]);
+      g.fillStyle = SOFT; g.font = `600 16px ${FONT}`; g.textAlign = 'center'; g.fillText('MÁI BẰNG: TÉC + NLMT', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); g.fillText('(khoét giữa mái hồi Tây)', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 22); g.textAlign = 'left'; }
     g.strokeStyle = o.light ? LINE : INK; g.lineWidth = o.light ? 1.6 : 2.6;
     for (const m of RFm.members) if (m.kind === 'ridge' || m.kind === 'hip') ln(g, planP(m.a[0], m.a[2]), planP(m.b[0], m.b[2]));
     g.fillStyle = '#2f7fd8'; for (const [x, z] of RFm.valleyPts) { const q = planP(x, z); g.beginPath(); g.arc(q[0], q[1], 2.4, 0, Math.PI * 2); g.fill(); }
@@ -421,13 +421,13 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
   // KT-04 roof plan
   {
     const { c, g } = page('MẶT BẰNG MÁI', 'KT-04', pages.length + 1, TOTAL, date, size);
-    heading(g, 'MẶT BẰNG MÁI', planBox.X, M + 70, `Mái ngói dốc ${slopeTxt}: mái chính + mái phòng thờ chữ L, mái sảnh thấp hơn · trên sàn mái BTCT · mái bằng khu WC (téc nước) giữ nguyên`);
+    heading(g, 'MẶT BẰNG MÁI', planBox.X, M + 70, `Mái ngói dốc ${slopeTxt}: mái chính + mái phòng thờ chữ L, mái sảnh thấp hơn · trên sàn mái BTCT · ô mái bằng khoét giữa mái hồi Tây (téc + bình NLMT, thang + cửa thăm mái)`);
     g.drawImage(renders.roof, pf.X, pf.Y, pf.W, pf.H);
     g.globalAlpha = 0.9; roofBase(g); g.globalAlpha = 1; roofDims(g);
     // slope labels on the main faces and the sub roofs' front faces
     const tag = (x: number, z: number, txt: string) => { const q = planP(x, z); g.font = `700 20px ${FONT}`; const w = g.measureText(txt).width + 20; g.fillStyle = 'rgba(255,255,255,.88)'; g.fillRect(q[0] - w / 2, q[1] - 17, w, 30); g.fillStyle = INK; g.textAlign = 'center'; g.fillText(txt, q[0], q[1] + 6); g.textAlign = 'left'; };
     for (const r of RFm.roofs) { const half = (r.Z1 - r.Z0) / 2, zm = (r.Z0 + r.Z1) / 2;
-      if (r.k === 'main') { tag((r.X0 + r.X1) / 2 - 1.2, r.Z0 + half * 0.4, slopeTxt); tag((r.X0 + r.X1) / 2 - 1.2, r.Z1 - half * 0.4, slopeTxt); tag(r.X1 - half * 0.45, zm - 1.0, slopeTxt); tag(r.X0 + half * 0.6 + 2.2, zm, slopeTxt); }
+      if (r.k === 'main') { tag((r.X0 + r.X1) / 2 - 1.2, r.Z0 + half * 0.4, slopeTxt); tag((r.X0 + r.X1) / 2 - 1.2, r.Z1 - half * 0.4, slopeTxt); tag(r.X1 - half * 0.45, zm - 2.3, slopeTxt); tag(r.X0 + half * 0.6 + 2.2, zm, slopeTxt); }
       else tag(r.X0 + half * 0.45, zm, slopeTxt); }
     const note = (x: number, z: number, dx: number, dy: number, lines: string[]) => { const q = planP(x, z); g.strokeStyle = INK; g.lineWidth = 1.6; ln(g, q, [q[0] + dx, q[1] + dy]); g.fillStyle = INK; g.font = `600 17px ${FONT}`; lines.forEach((l, i) => g.fillText(l, q[0] + dx + (dx < 0 ? -g.measureText(l).width - 6 : 6), q[1] + dy + i * 22)); };
     note(F.X0 + (F.X1 - F.X0) * 0.55, F.Z0, 0, 60, ['MÁI ĐUA BTCT 600 SO VỚI TƯỜNG + NGÓI THÒ 80']);
@@ -445,7 +445,7 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
       ['Độ dốc mái', `${slopeTxt} (≈ ${(Math.atan(RFm.t) * 180 / Math.PI).toFixed(1)}°)`], ['Mái đua BTCT', 'BTCT 540 + phào 60 = 600 từ mặt tường · sảnh 650 + 60 = 710 từ tim cột'], ['Ngói thò ra', '80 so với mép bê tông'],
       ['Sàn mái BTCT', `dày 100, mặt ${level(E1)}`], ['Diện tích lợp ngói', `≈ ${tiledArea.toFixed(1)} m² (theo dốc)`],
       ['Nóc / rìa (hip) / máng xối', `${RFm.ridge.toFixed(1)} / ${RFm.hips.toFixed(1)} / ${RFm.valley.toFixed(1)} m`], ['Ống thoát nước mái', `${RFm.downpipes.length} ống uPVC Ø90 (cuối máng xối)`],
-      ['Mái bằng BTCT khu WC', `${fmtM(F.X1 - fxF)} × ${fmtM(F.Z1 - fzF)} m, lan can 0.3 m`], ['Téc nước inox (giữ nguyên)', '1500 L · Φ1140 × L1750 · ≈ 1.7 tấn khi đầy'],
+      ['Ô mái bằng BTCT (trên cửa hành lang)', `${fmtM(F.X1 - fxF)} × ${fmtM(fzF1 - fzF)} m, tường chắn 0.3 m`], ['Lên mái', 'thang thép tường hồi Tây + lối đi lưới thép 600, cửa thăm mái 700 × 1250'], ['Téc nước inox', '1500 L · Φ1140 × L1750 · ≈ 1.7 tấn khi đầy'],
     ], 34, 17) + 24;
     ly = legendRow(g, lx, ly, () => { g.fillStyle = '#2f7fd8'; for (let k = 0; k < 8; k++) { g.beginPath(); g.arc(lx + 8 + k * 6, ly, 2.4, 0, Math.PI * 2); g.fill(); } }, 'Máng xối (tôn / inox khổ 400) giữa hai mái');
     ly = legendRow(g, lx, ly, () => { g.strokeStyle = INK; g.lineWidth = 2.6; ln(g, [lx, ly], [lx + 52, ly]); }, 'Nóc mái, rìa mái (đường hip)');
@@ -1137,7 +1137,7 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
   const xJ = tuck ? xRP : rM.X0 + (hJ - rM.E) / tS, xJ2 = tuck ? NaN : rT.X0 + (zJ0 - rT.Z0);   // J on the main east face; J2 where the level valley starts
   let kcOuts: [number, number, string][] = [];
   // + the flat WC roof slab under the tank, 120 thick (the others 100)
-  const SLABS: { x0: number; z0: number; x1: number; z1: number; y: number; th?: number }[] = [...d.roofFrame.slabs, { x0: map.mx(10.72), z0: map.mz(6.05), x1: rM.X1, z1: rM.Z1, y: rM.E, th: 0.12 }];
+  const SLABS: { x0: number; z0: number; x1: number; z1: number; y: number; th?: number }[] = [...d.roofFrame.slabs, { x0: map.mx(FLAT_ROOF.x0), z0: map.mz(FLAT_ROOF.z0), x1: rM.X1, z1: map.mz(FLAT_ROOF.z1), y: rM.E, th: 0.12 }];
   const slabAreaAt = (y: number) => SLABS.filter(s => Math.abs(s.y - y) < 0.01).reduce((a, s) => a + Math.abs(s.x1 - s.x0) * Math.abs(s.z1 - s.z0), 0);
   const levels = [...new Set(SLABS.map(s => s.y))].sort((a, b) => b - a);
   const lvCol = (y: number) => y > rP.E + 0.1 ? 'rgba(120,128,138,.30)' : 'rgba(47,111,179,.28)';
@@ -1157,7 +1157,7 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
     for (const c2 of S2.cols) { const [x, y] = P(c2.x, c2.z), hs = Math.abs(P(c2.x + 0.11, c2.z)[0] - x); g.fillStyle = '#5b6573'; g.fillRect(x - hs, y - hs, 2 * hs, 2 * hs); }
     // level tags
     const lvTag = (x: number, z: number, s: string, col: string) => { const [px, py] = P(x, z); g.font = `800 17px ${FONT}`; const tw = g.measureText(s).width + 14; g.fillStyle = '#fff'; g.fillRect(px - tw / 2, py - 15, tw, 24); g.strokeStyle = col; g.lineWidth = 2; g.strokeRect(px - tw / 2, py - 15, tw, 24); g.fillStyle = col; g.textAlign = 'center'; g.fillText(s, px, py + 3); g.textAlign = 'left'; };
-    lvTag(5.5, 6.8, `SÀN MÁI CHÍNH ${level(rM.E)}`, INK); lvTag(1.1, 7.2, `SÀN MÁI THỜ ${level(rT.E)}`, INK); lvTag(12.6, 7.9, `SÀN MÁI BẰNG (TÉC) ${level(rM.E)}`, INK);
+    lvTag(5.5, 6.8, `SÀN MÁI CHÍNH ${level(rM.E)}`, INK); lvTag(1.1, 7.2, `SÀN MÁI THỜ ${level(rT.E)}`, INK); lvTag(12.6, 4.5, `SÀN MÁI BẰNG (TÉC) ${level(rM.E)}`, INK);
     lvTag(-0.95, 2.5, `SÀN SẢNH ${level(rP.E)}`, ACC); lvTag(-0.95, 3.0, `thụt ${mm(rM.E - rP.E)}`, ACC);
     // the step line between the porch slab and the main / thờ slabs (where the lower slab meets the wall / beam)
     g.strokeStyle = ACC; g.lineWidth = 4; g.beginPath(); g.moveTo(...P(map.mx(1.0), map.mz(0))); g.lineTo(...P(map.mx(1.0), map.mz(4.95))); g.lineTo(...P(map.mx(THO_X), map.mz(4.95))); g.stroke();
@@ -1278,7 +1278,7 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
       heading(g7, 'MẶT CẮT SÀN MÁI, ĐỘ DÀY CÁC LỚP, CHI TIẾT MÁI ĐUA & Ô THOÁT NƯỚC ÂM', M + 60, M + 70, 'Sàn mái BTCT 100 (mái bằng téc 120) · mái đua 600 = BTCT 540 + phào 60 · mm · cao độ m');
       const half7 = (PW - 2 * M - 140) / 2;
       secG(g7, M + 60, t7 + 110, half7 - 120, 560, 'z', map.mx(6.0), -1.3, 10.3, 'MẶT CẮT C-C (dọc mái chính, X = 6.06)');
-      secG(g7, M + 60, t7 + 790, half7 - 120, 560, 'x', map.mz(7.3), -1.5, 15.3, 'MẶT CẮT D-D (qua phòng thờ, phòng ngủ, mái bằng WC, Z = 7.30)');
+      secG(g7, M + 60, t7 + 790, half7 - 120, 560, 'x', map.mz(4.5), -1.5, 15.3, 'MẶT CẮT D-D (qua phòng khách, bếp, hành lang, ô mái bằng đặt téc, Z = 4.50)');
       const g = g7, dx = M + half7 + 60;
       // eave detail (1 : 10): wall 220, tie beam 220×300, slab 100 cantilever 600, fascia, tiles 80 beyond the slab
       { const k = 0.62, X0 = dx + 120, Y0 = t7 + 200, X = (v: number) => X0 + v * k, Y = (v: number) => Y0 - v * k;   // v mm: x from the wall's outer face (+ outwards), y from the slab top
@@ -1589,7 +1589,7 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
   }
 
   // ---------------- KT-08 electrical plan ----------------
-  const SYM_COL: Record<ElecKind, string> = { switch2: '#c0392b', switch1: '#c0392b', heaterSw: '#c0392b', socket: '#2f6fb3', data: '#7d3c98', ac: '#16a085', tv: '#1d2430', heater: '#d35400', camera: '#7d3c98', panel: '#1d2430', wifi: '#7d3c98', fanCtl: '#c0392b', acOut: '#16a085' };
+  const SYM_COL: Record<ElecKind, string> = { breaker: '#1d2430', switch2: '#c0392b', switch1: '#c0392b', heaterSw: '#c0392b', socket: '#2f6fb3', data: '#7d3c98', ac: '#16a085', tv: '#1d2430', heater: '#d35400', camera: '#7d3c98', panel: '#1d2430', wifi: '#7d3c98', fanCtl: '#c0392b', acOut: '#16a085' };
   type FixK = 'down' | 'spot' | 'ceiling' | 'pendant' | 'fan' | 'porch' | 'sconce' | 'eave';
   const symbol = (g: CanvasRenderingContext2D, kind: ElecKind | FixK, x: number, y: number, ang = 0, s = 1) => {
     g.save(); g.translate(x, y); g.rotate(ang); g.scale(s, s); g.lineWidth = 2.2;
@@ -1614,6 +1614,7 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
     else if (kind === 'heater') { g.beginPath(); g.roundRect(-30, -22, 60, 22, 10); g.fill(); g.stroke(); g.fillStyle = col; g.font = `700 13px ${FONT}`; g.textAlign = 'center'; g.fillText('NL', 0, -6); }
     else if (kind === 'wifi') { g.fillStyle = col; g.beginPath(); g.arc(0, -4, 4, 0, Math.PI * 2); g.fill(); g.strokeStyle = col; for (const r of [10, 17]) { g.beginPath(); g.arc(0, -4, r, -Math.PI * 0.8, -Math.PI * 0.2); g.stroke(); } }
     else if (kind === 'camera') { g.fillStyle = col; g.fillRect(-12, -18, 24, 14); g.beginPath(); g.moveTo(12, -11); g.lineTo(22, -18); g.lineTo(22, -4); g.closePath(); g.fill(); }
+    else if (kind === 'breaker') { g.fillRect(-10, -20, 20, 20); g.strokeRect(-10, -20, 20, 20); g.beginPath(); g.moveTo(-6, -4); g.lineTo(6, -16); g.stroke(); }
     else if (kind === 'panel') { g.fillStyle = col; g.fillRect(-20, -14, 40, 14); g.fillStyle = '#fff'; g.font = `700 11px ${FONT}`; g.textAlign = 'center'; g.fillText('TĐ', 0, -3); }
     g.restore();
   };
@@ -1692,13 +1693,13 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
     const count = (k: ElecKind) => ELEC.filter(e => e.kind === k).length;
     const nfx = (k: string) => d.fixtures.filter(f => f.kind === k).length;
     const rows: [ElecKind | FixK, string, number][] = isL ? [
-      ['spot', 'Đèn spotlight âm trần Φ90 (4 góc phòng ngủ)', nfx('spot')], ['down', 'Đèn downlight âm trần Φ75', nfx('down')],
-      ['porch', 'Đèn ốp trần hiên (bóng to giữa hiên)', nfx('porch')], ['sconce', 'Đèn hắt tường ngoài nhà', nfx('sconce')], ['eave', 'Downlight âm trần mái đua Φ75', nfx('eave')],
+      ['spot', 'Đèn spotlight âm trần Φ90 (4 góc phòng ngủ)', nfx('spot')], ['down', 'Đèn downlight âm trần Φ75 / Φ90 (khách, bếp, hành lang)', nfx('down')],
+      ['porch', 'Đèn ốp trần hiên (bóng to giữa hiên)', nfx('porch')], ['sconce', 'Đèn hắt tường ngoài nhà', nfx('sconce')], ['eave', 'Downlight mái đua Φ75 (3 nhóm: trước + phải / trái / sau)', nfx('eave')],
       ['fan', 'Quạt trần (phòng khách, bàn ăn)', nfx('fan')], ['fanCtl', 'Hộp số quạt trần (cao 1.25)', count('fanCtl')], ['switch2', 'Công tắc 2 chiều (cao 1.25 / tab đầu giường 0.6)', count('switch2')], ['switch1', 'Công tắc 1 chiều (cao 1.25 / tab đầu giường 0.6)', count('switch1')]
     ] : [
       ['socket', 'Ổ cắm đôi 3 chấu (cao 0.4 trừ ghi chú)', count('socket')], ['data', 'Ổ mạng LAN + truyền hình', count('data')], ['ac', 'Điều hoà treo tường (cao 2.85)', count('ac')], ['acOut', 'Cục nóng ngoài tường (giá đỡ, cao 2.3)', count('acOut')],
       ['tv', 'Tivi treo tường', count('tv')], ['heater', 'Bình nóng lạnh 50 L dùng chung (cao 2.05)', count('heater')], ['heaterSw', 'Công tắc 2 cực nóng lạnh', count('heaterSw')],
-      ['camera', 'Camera an ninh', count('camera')], ['wifi', 'Wifi: củ tổng trên nóc tủ rượu, bộ phát hành lang (cao 2.4)', count('wifi')], ['panel', 'Tủ điện tổng + aptomat tổng 63A', count('panel')],
+      ['camera', 'Camera an ninh', count('camera')], ['wifi', 'Wifi: củ tổng trên nóc tủ rượu, bộ phát hành lang (cao 2.4)', count('wifi')], ['breaker', 'Aptomat tại chỗ: điều hoà (tab đầu giường), bếp từ (dưới bếp)', count('breaker')], ['panel', 'Tủ điện tổng: aptomat tổng 63A + 7 nhánh theo phòng', count('panel')],
     ];
     for (const [k, t, n] of rows) { ly += isL ? 36 : 44; symbol(g, k, lx + 26, ly + (['down', 'spot', 'ceiling', 'pendant', 'fan', 'porch', 'sconce', 'eave'].includes(k) ? -6 : 6), 0, isL ? 0.85 : 1); g.fillStyle = INK; g.font = `400 19px ${FONT}`; g.fillText(t, lx + 70, ly, 460); g.font = `700 19px ${FONT}`; g.textAlign = 'right'; g.fillText(String(n), lx + 590, ly); g.textAlign = 'left'; }
     ly += 50; g.lineWidth = 2;
@@ -1708,7 +1709,7 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
     ly += 20; heading(g, 'GHI CHÚ', lx, ly); ly += 20; g.fillStyle = SOFT; g.font = `400 18px ${FONT}`;
     if (isL) {
       // group table: code, group, lights, switches
-      const kindName: Record<string, string> = { down: 'downlight Φ75', spot: 'spotlight Φ90', ceiling: 'ốp trần', porch: 'ốp trần hiên', sconce: 'hắt tường', eave: 'downlight mái đua' };
+      const kindName: Record<string, string> = { down: 'downlight Φ75 / Φ90', spot: 'spotlight Φ90', ceiling: 'ốp trần', porch: 'ốp trần hiên', sconce: 'hắt tường', eave: 'downlight mái đua' };
       const grows = [...grpCode.entries()].map(([room, n]) => { const fs = d.fixtures.filter(f => f.room === room), byK = new Map<string, number>(); fs.forEach(f => byK.set(f.kind, (byK.get(f.kind) ?? 0) + 1));
         const sw = ELEC.filter(e => (e.kind === 'switch2' || e.kind === 'switch1') && (e.lamp ?? e.room) === room);
         const nm = room.replace('Phòng ngủ', 'PN').replace(' (downlight)', ' — downlight');
@@ -1716,9 +1717,9 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
       ly = table(g, lx, ly + 16, [{ t: 'Nhóm', w: 62 }, { t: 'Khu vực', w: 170 }, { t: 'Đèn', w: 230 }, { t: 'Công tắc', w: 150 }], grows, 25, 13);
       ly += 6;
     }
-    (isL ? ['Dây đèn 2 × 1.5 mm² đi trên trần trong ống luồn. Mạch C1: khách, bếp, hiên, ngoài nhà · C2: phòng ngủ, thờ, hành lang, giặt, WC.']
+    (isL ? ['Mỗi phòng một aptomat nhánh (C1–C7) cấp cả đèn và ổ cắm phòng đó; dây đèn 2 × 1.5 mm² trên trần trong ống luồn.', 'Đèn mái đua: trước + phải nhà công tắc cửa chính (nguồn phòng khách), trái nhà cửa phụ bếp (nguồn bếp), sau nhà hành lang (nguồn hành lang).']
       : ['Chỉ 3 phòng ngủ có điều hoà; phòng khách, bếp không lắp.', 'Cục nóng: tường hậu (PN1, PN2), hồi tây (PN3); ống gas, ống nước ngưng đi trên trần.', 'Ổ cắm khu ướt (WC, giặt, bếp) qua RCBO 30 mA.',
-        'Bếp từ dây riêng 2 × 4.0 mm², aptomat 2P 32A.', 'Tiếp địa cọc đồng, R ≤ 4 Ω, nối dây PE tới mọi ổ cắm.'])
+        'Bếp từ trong mạch bếp C2, qua aptomat 2P 32A ngay dưới bếp.', 'Điều hoà trong aptomat phòng, qua aptomat 2P 16A cạnh công tắc tab đầu giường.', 'Tiếp địa cọc đồng, R ≤ 4 Ω, nối dây PE tới mọi ổ cắm.'])
       .forEach(t => { ly += 28; g.fillText('• ' + t, lx, ly, 590); });
     pages.push(c);
   }
@@ -1757,7 +1758,7 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
     // legend
     const lx = planBox.X + planBox.W + 60, lw = PW - M - 30 - lx; let ly = t + 40;
     heading(g, 'KÝ HIỆU', lx, ly); ly += 10;
-    for (const [k2, s2] of [['spot', 'Spotlight âm trần Φ90 (khoét Φ75–80)'], ['down', 'Downlight âm trần Φ75 (khoét Φ65–70)'], ['fan', 'Quạt trần, móc treo bắt vào sàn mái BTCT'], ['porch', 'Đèn ốp trần hiên'], ['eave', 'Downlight mái đua (trần BT sơn)']] as [FixK, string][]) {
+    for (const [k2, s2] of [['spot', 'Spotlight âm trần Φ90 (khoét Φ75–80)'], ['down', 'Downlight âm trần Φ75 (khoét Φ65–70); Φ90 ở khách, bếp, hành lang (khoét Φ75–80)'], ['fan', 'Quạt trần, móc treo bắt vào sàn mái BTCT'], ['porch', 'Đèn ốp trần hiên'], ['eave', 'Downlight mái đua (trần BT sơn)']] as [FixK, string][]) {
       ly += 40; symbol(g, k2, lx + 26, ly - 6, 0, 0.9); g.fillStyle = INK; g.font = `400 18px ${FONT}`; g.fillText(s2, lx + 70, ly, lw - 70); }
     ly += 40; g.setLineDash([12, 6]); g.strokeStyle = '#c99a2e'; g.lineWidth = 2.4; g.strokeRect(lx + 6, ly - 14, 40, 18); g.setLineDash([]); g.fillStyle = INK; g.fillText('Giật cấp trần phòng khách, hắt LED khe', lx + 70, ly);
     ly += 50; heading(g, 'GHI CHÚ TRẦN', lx, ly); ly += 16;
@@ -1918,7 +1919,7 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
     const F = (px: number, w = 700) => `${w} ${Math.round(px * k)}px ${FONT}`;
     // roof equipment outlines (dashed): tank, solar heater
     g.lineWidth = 2; g.setLineDash([10, 6]);
-    g.strokeStyle = ACC; g.strokeRect(...rectP(TANK.x0, TANK.z - 0.57, TANK.x1, TANK.z + 0.57));
+    g.strokeStyle = ACC; g.strokeRect(...rectP(TANK.x0, TANK.z0, TANK.x1, TANK.z1));
     g.strokeStyle = '#e08a1e'; g.strokeRect(...rectP(SOLAR.x0, SOLAR.z0, SOLAR.x1, SOLAR.z1)); g.setLineDash([]);
     // wet-zone floor slopes towards the drains (KT-10B)
     if (detail) {
@@ -1962,7 +1963,7 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
   };
   {
     const { c, g, top: t } = page('CẤP THOÁT NƯỚC', 'KT-10', pages.length + 1, TOTAL, date, size);
-    heading(g, 'MẶT BẰNG CẤP THOÁT NƯỚC & HỘP KỸ THUẬT', planBox.X, M + 70, 'Téc 1500 L + bình năng lượng mặt trời trên mái bằng WC · ống cấp trên sàn gác WC (+2.62) và trong trần (+3.45) · ống thoát dưới nền (−0.30)');
+    heading(g, 'MẶT BẰNG CẤP THOÁT NƯỚC & HỘP KỸ THUẬT', planBox.X, M + 70, 'Téc 1500 L + bình NLMT (hướng Tây) trên ô mái bằng giữa mái hồi Tây · ống cấp trên sàn gác WC (+2.62) và trong trần (+3.45) · ống thoát dưới nền (−0.30)');
     g.globalAlpha = 0.22; g.drawImage(renders.plan, pf.X, pf.Y, pf.W, pf.H); g.globalAlpha = 1;
     g.globalAlpha = 0.55; drawBase(g, false); g.globalAlpha = 1;
     const PP = (x: number, z: number) => planP(map.mx(x), map.mz(z));

@@ -2,7 +2,7 @@
 // dimension lines per room, overall 14 x 9 m and window widths. Drawn flat on the floor, on top of
 // everything (depthTest off) so it reads like an annotated plan.
 import * as THREE from 'three';
-import { ROOM_DIMS, PlanMap, THO_X, GROUND, WALL_H, PORCH_DROP, PORCH_COL, PORCH_NZ, PORCH_SZ, fmtM } from './layout';
+import { FLAT_ROOF, ROOM_DIMS, PlanMap, THO_X, GROUND, WALL_H, PORCH_DROP, PORCH_COL, PORCH_NZ, PORCH_SZ, fmtM } from './layout';
 
 export { ROOM_DIMS, type RoomDim } from './layout';
 
@@ -161,7 +161,7 @@ export function buildDimensions(scene: THREE.Scene, map: PlanMap = new PlanMap()
   { const PE = WALL_H - PORCH_DROP;
     slab.add(vDimension(HW + 0.9, -0.9, 0, WALL_H - 0.1, [{ text: `Đáy sàn mái +${(WALL_H - 0.1).toFixed(3)}`, px: 40, weight: 700 }, { text: 'tường + dầm giằng 220×300', px: 30 }], 1.3));
     slab.add(vDimension(HW + 0.9, -0.9, WALL_H - 0.1, WALL_H, [{ text: `Sàn mái BTCT dày 100 · mặt +${WALL_H.toFixed(3)}`, px: 40, weight: 800 }], 1.6));
-    slab.add(vDimension(HW + 0.6, HD - 0.6, WALL_H - 0.12, WALL_H, [{ text: `Mái bằng (téc) dày 120 · +${WALL_H.toFixed(3)}`, px: 40, weight: 800 }], 1.6));
+    slab.add(vDimension(HW + 0.6, map.mz((FLAT_ROOF.z0 + FLAT_ROOF.z1) / 2), WALL_H - 0.12, WALL_H, [{ text: `Mái bằng (téc) dày 120 · +${WALL_H.toFixed(3)}`, px: 40, weight: 800 }], 1.6));
     slab.add(vDimension(map.mx(PORCH_COL) - 1.0, (PORCH_SZ + PORCH_NZ) / 2, 0, PE, [{ text: `Sàn sảnh BTCT 100 · mặt +${PE.toFixed(3)}`, px: 40, weight: 800 }, { text: `thụt ${Math.round(PORCH_DROP * 1000)} so với sàn mái chính`, px: 30 }], 1.6));
     slab.add(vDimension(map.mx(1.0) - 0.15, -0.75, PE, WALL_H, [{ text: `Bậc sàn ${Math.round(PORCH_DROP * 1000)}`, px: 40, weight: 700 }], 0.9));
     const yS = WALL_H + 0.03, xm = map.mx(6.0);

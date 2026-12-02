@@ -6,7 +6,7 @@
 // at the foot of the bed (its own light group, `bedLamp(room)`). The ancestor room has a single 1-way switch by its entrance.
 import { THO_X, type Dir } from './layout';
 
-export type ElecKind = 'switch2' | 'switch1' | 'socket' | 'data' | 'ac' | 'tv' | 'heater' | 'heaterSw' | 'camera' | 'panel' | 'acOut' | 'wifi' | 'fanCtl';
+export type ElecKind = 'breaker' | 'switch2' | 'switch1' | 'socket' | 'data' | 'ac' | 'tv' | 'heater' | 'heaterSw' | 'camera' | 'panel' | 'acOut' | 'wifi' | 'fanCtl';
 export interface ElecItem { kind: ElecKind; room: string; x: number; z: number; y: number; n: Dir; circuit: string; note?: string;
   /** light group a switch toggles (default: the room) */ lamp?: string;
   /** wifi: stands on a surface at height y (the main router) instead of hanging on the wall */ onTop?: boolean;
@@ -23,25 +23,31 @@ export const BED_LIGHTS: Record<string, { x: number; z: number; own: boolean }> 
  *  porch (default plan coords); power runs to the panel by the main door, the fibre to the modem on the wine cabinet. */
 export const SERVICE_IN = { x: -0.06, z: 5.07, note: 'Điểm vào điện + cáp quang (góc phòng thờ, giáp hiên)' };
 /** Outdoor light groups, each on its own 1-way switch in the gang by the main door (owner's choice). */
-export const OUT_PORCH = 'Đèn trần hiên', OUT_WASH = 'Đèn hắt tường', OUT_EAVE = 'Đèn âm trần mái đua';
+export const OUT_PORCH = 'Đèn trần hiên', OUT_WASH = 'Đèn hắt tường';
+/** Eave downlights in three groups by side (owner's choice), each switched and fed from the room inside that side:
+ *  front (porch, ancestor-room front) + right (north / back of the bedrooms) from the main door (living room, C1), left
+ *  (south, side path) from the kitchen side door (kitchen, C2), back (west gable) from the corridor by the side door (C6). */
+export const OUT_EAVE_FRONT = 'Đèn mái đua trước + phải nhà', OUT_EAVE_LEFT = 'Đèn mái đua bên trái nhà', OUT_EAVE_BACK = 'Đèn mái đua sau nhà';
 
-export interface Circuit { id: string; name: string; breaker: string; cable: string; kw: number }
-/** Distribution board: main breaker, then the branch circuits (sockets, wet areas behind 30 mA RCBOs). */
+export interface Circuit { id: string; name: string; breaker: string; cable: string; kw: number; rooms: string[] }
+/** Distribution board (owner's choice): the main breaker, then ONE branch breaker per room / zone, each with its own
+ *  cable run to that room; everything in the room (lights, sockets, the AC, the hob…) is on it. The bedroom ACs get a
+ *  local MCB beside the bedside-table switches and the induction hob one right under it (kind 'breaker'), downstream of
+ *  the room's breaker. */
 export const MAIN_BREAKER = { name: 'Aptomat tổng', breaker: 'MCB 2P 63A (6 kA)', cable: 'Cu/PVC 2 × 16 mm² từ công tơ', note: 'Kèm cắt sét lan truyền (SPD) 1P+N' };
 export const CIRCUITS: Circuit[] = [
-  { id: 'C1', name: 'Chiếu sáng khách, bếp, hiên, ngoài nhà', breaker: 'MCB 1P 10A', cable: '2 × 1.5 mm²', kw: 0.6 },
-  { id: 'C2', name: 'Chiếu sáng phòng ngủ, thờ, hành lang, giặt, WC', breaker: 'MCB 1P 10A', cable: '2 × 1.5 mm²', kw: 0.6 },
-  { id: 'C3', name: 'Ổ cắm phòng khách, phòng thờ, hiên', breaker: 'RCBO 1P+N 20A 30mA', cable: '2 × 2.5 mm²', kw: 2.0 },
-  { id: 'C4', name: 'Ổ cắm bếp (tủ lạnh, hút mùi, đồ bếp)', breaker: 'RCBO 1P+N 20A 30mA', cable: '2 × 2.5 mm²', kw: 2.5 },
-  { id: 'C5', name: 'Bếp từ đôi (ổ riêng)', breaker: 'MCB 2P 32A', cable: '2 × 4.0 mm²', kw: 4.0 },
-  { id: 'C6', name: 'Ổ cắm phòng ngủ 1, phòng ngủ 2', breaker: 'RCBO 1P+N 20A 30mA', cable: '2 × 2.5 mm²', kw: 1.5 },
-  { id: 'C7', name: 'Ổ cắm phòng ngủ 3, hành lang, giặt + rửa', breaker: 'RCBO 1P+N 20A 30mA', cable: '2 × 2.5 mm²', kw: 2.5 },
-  { id: 'C8', name: 'Điều hoà phòng ngủ 1 9000 BTU', breaker: 'MCB 2P 16A', cable: '2 × 2.5 mm²', kw: 0.8 },
-  { id: 'C9', name: 'Điều hoà phòng ngủ 2 9000 BTU', breaker: 'MCB 2P 16A', cable: '2 × 2.5 mm²', kw: 0.8 },
-  { id: 'C10', name: 'Điều hoà phòng ngủ 3 9000 BTU', breaker: 'MCB 2P 16A', cable: '2 × 2.5 mm²', kw: 0.8 },
-  { id: 'C11', name: 'Bình nóng lạnh 50 L (WC2, dùng chung 2 WC + lavabo)', breaker: 'RCBO 2P 20A 30mA', cable: '2 × 2.5 mm²', kw: 2.5 },
-  { id: 'C12', name: 'Camera, wifi, mạng', breaker: 'MCB 1P 6A', cable: '2 × 1.5 mm²', kw: 0.1 },
+  { id: 'C1', name: 'Phòng khách + phòng thờ (đèn, quạt, ổ cắm, wifi tổng, camera, đèn mái đua trước + phải)', breaker: 'RCBO 1P+N 25A 30mA', cable: '2 × 4.0 mm²', kw: 2.6, rooms: ['Phòng khách', 'Phòng thờ'] },
+  { id: 'C2', name: 'Bếp + ăn (đèn, quạt, ổ cắm, bếp từ qua aptomat dưới bếp, đèn mái đua bên trái)', breaker: 'RCBO 2P 40A 30mA', cable: '2 × 6.0 mm²', kw: 6.8, rooms: ['Bếp + ăn'] },
+  { id: 'C3', name: 'Phòng ngủ 1 (đèn, ổ cắm, điều hoà qua aptomat đầu giường)', breaker: 'RCBO 1P+N 25A 30mA', cable: '2 × 4.0 mm²', kw: 2.0, rooms: ['Phòng ngủ 1'] },
+  { id: 'C4', name: 'Phòng ngủ 2 (đèn, ổ cắm, điều hoà qua aptomat đầu giường)', breaker: 'RCBO 1P+N 25A 30mA', cable: '2 × 4.0 mm²', kw: 2.0, rooms: ['Phòng ngủ 2'] },
+  { id: 'C5', name: 'Phòng ngủ 3 (đèn, ổ cắm, điều hoà qua aptomat đầu giường)', breaker: 'RCBO 1P+N 25A 30mA', cable: '2 × 4.0 mm²', kw: 2.0, rooms: ['Phòng ngủ 3'] },
+  { id: 'C6', name: 'Hành lang + giặt/rửa + WC1 + WC2 (đèn, ổ cắm, bình nóng lạnh, wifi phụ, đèn mái đua sau nhà)', breaker: 'RCBO 2P 32A 30mA', cable: '2 × 6.0 mm²', kw: 4.3, rooms: ['Hành lang', 'Lavabo', 'WC1', 'WC2'] },
+  { id: 'C7', name: 'Ngoài trời (đèn trần hiên, đèn hắt tường, ổ ngoài trời, camera)', breaker: 'RCBO 1P+N 16A 30mA', cable: '2 × 2.5 mm²', kw: 0.9, rooms: ['Sảnh', 'Ngoài nhà'] },
 ];
+/** The branch circuit a room is on. */
+export const circuitOf = (room: string) => CIRCUITS.find(c => c.rooms.includes(room))?.id ?? '';
+/** Local breakers (owner's choice): each bedroom AC beside the bedside-table switches, the induction hob right under it. */
+export const LOCAL_BREAKERS = { ac: 'MCB 2P 16A', hob: 'MCB 2P 32A' };
 
 const S = (room: string, x: number, z: number, y: number, n: Dir, circuit: string, note?: string): ElecItem => ({ kind: 'socket', room, x, z, y, n, circuit, note });
 const SW = (room: string, x: number, z: number, y: number, n: Dir, circuit: string, note?: string): ElecItem => ({ kind: 'switch2', room, x, z, y, n, circuit, note });
@@ -49,11 +55,11 @@ const SW1 = (room: string, x: number, z: number, y: number, n: Dir, circuit: str
 
 export const ELEC: ElecItem[] = [
   // ---- Phòng khách ----
-  { kind: 'panel', room: 'Phòng khách', x: 1.2, z: 4.62, y: 1.6, n: '+x', circuit: 'MAIN', note: 'Tủ điện tổng + aptomat tổng' },
+  { kind: 'panel', room: 'Phòng khách', x: 1.2, z: 4.62, y: 1.6, n: '+x', circuit: 'MAIN', note: 'Tủ điện tổng: aptomat tổng + 7 aptomat nhánh theo phòng' },
   SW('Phòng khách', 1.2, 4.3, 1.25, '+x', 'C1', 'cạnh cửa chính'),
   // three 1-way switches beside it for the outdoor lights
   SW1('Sảnh', 1.2, 4.44, 1.25, '+x', 'C1', 'đèn trần hiên (bóng to giữa hiên)', OUT_PORCH), SW1('Sảnh', 1.2, 4.55, 1.25, '+x', 'C1', '4 đèn hắt tường mặt tiền', OUT_WASH),
-  SW1('Sảnh', 1.2, 4.66, 1.25, '+x', 'C1', 'đèn âm trần mái đua quanh nhà', OUT_EAVE),
+  SW1('Phòng khách', 1.2, 4.66, 1.25, '+x', 'C1', 'đèn mái đua trước + bên phải nhà (nguồn phòng khách)', OUT_EAVE_FRONT),
   { kind: 'fanCtl', room: 'Phòng khách', x: 1.2, z: 4.15, y: 1.25, n: '+x', circuit: 'C1', note: 'hộp số quạt trần phòng khách' },
   SW('Phòng khách', 6.25, 4.95, 1.25, '-z', 'C1', 'tường giữa, cạnh cụm công tắc bếp'),
   S('Phòng khách', 1.2, 0.6, 0.4, '+x', 'C3'),
@@ -69,32 +75,36 @@ export const ELEC: ElecItem[] = [
   { kind: 'data', room: 'Phòng khách', x: 5.5, z: 0.2, y: 2.9, n: '+z', circuit: '', note: 'cáp quang / mạng vào' },
   // ---- Bếp + ăn ----
   SW('Bếp + ăn', 7.3, 0.2, 1.25, '+z', 'C1', 'cạnh cửa ngách bếp'),
+  SW1('Bếp + ăn', 7.42, 0.2, 1.25, '+z', 'C2', 'cạnh cửa ngách bếp: đèn mái đua bên trái nhà (nguồn bếp)', OUT_EAVE_LEFT),
   SW('Bếp + ăn', 6.75, 4.95, 1.25, '-z', 'C1', 'phía phòng ăn'),
   { kind: 'fanCtl', room: 'Bếp + ăn', x: 6.9, z: 4.95, y: 1.25, n: '-z', circuit: 'C1', note: 'hộp số quạt trần bàn ăn' },
   S('Bếp + ăn', 9.95, 2.4, 1.1, '-x', 'C4', 'mặt bếp (cạnh chậu rửa)'),
   S('Bếp + ăn', 9.95, 3.1, 0.4, '-x', 'C4', 'tủ lạnh'),
   S('Bếp + ăn', 9.6, 0.2, 0.4, '+z', 'C5', 'bếp từ'),
+  { kind: 'breaker', room: 'Bếp + ăn', x: 9.35, z: 0.2, y: 0.4, n: '+z', circuit: '', note: 'aptomat bếp từ (ngay dưới bếp)' },
   S('Bếp + ăn', 8.55, 0.2, 2.2, '+z', 'C4', 'máy hút mùi'),
   S('Bếp + ăn', 7.66, 0.2, 1.25, '+z', 'C4', 'nồi cơm, lò vi sóng'),
   S('Bếp + ăn', 6.55, 4.95, 0.4, '-z', 'C4', 'bàn ăn'),
   // ---- Phòng ngủ 1 ----
-  SW1('Phòng ngủ 1', 4.82, 5.05, 1.25, '+z', 'C2', 'cạnh cửa: 4 spotlight góc'),
-  SW1('Phòng ngủ 1', 4.77, 5.05, 0.6, '+z', 'C2', 'tab đầu giường: downlight cạnh cửa sổ', bedLamp('Phòng ngủ 1')),
-  S('Phòng ngủ 1', 4.67, 5.05, 0.6, '+z', 'C6', 'tab đầu giường'),
-  S('Phòng ngủ 1', 5.7, 8.8, 0.4, '-z', 'C6', 'bàn học (dưới điều hoà)'), S('Phòng ngủ 1', 6.25, 8.8, 0.95, '-z', 'C6', 'trên mặt bàn học'),
-  { kind: 'data', room: 'Phòng ngủ 1', x: 6.35, z: 8.8, y: 0.95, n: '-z', circuit: '', note: 'mạng LAN, cạnh ổ bàn học' },
-  S('Phòng ngủ 1', 5.41, 8.8, 0.4, '-z', 'C6', 'tường hậu, giữa cửa sổ và bàn học'),
-  { kind: 'tv', room: 'Phòng ngủ 1', x: 3.21, z: 8.8, y: 1.35, n: '-z', circuit: 'C6', note: 'tivi 43"' },
-  S('Phòng ngủ 1', 2.96, 8.8, 0.95, '-z', 'C6', 'tivi'),
+  SW1('Phòng ngủ 1', 5.2, 5.05, 1.25, '+z', 'C2', 'cạnh cửa: 4 spotlight góc'),
+  SW1('Phòng ngủ 1', 4.66, 5.05, 0.6, '+z', 'C2', 'tab đầu giường: downlight cạnh cửa sổ', bedLamp('Phòng ngủ 1')),
+  S('Phòng ngủ 1', 4.56, 5.05, 0.6, '+z', 'C6', 'tab đầu giường'),
+  { kind: 'breaker', room: 'Phòng ngủ 1', x: 4.77, z: 5.05, y: 0.6, n: '+z', circuit: '', note: 'aptomat điều hoà (tab đầu giường)' },
+  S('Phòng ngủ 1', 2.89, 8.8, 0.4, '-z', 'C6', 'bàn học'), S('Phòng ngủ 1', 3.34, 8.8, 0.95, '-z', 'C6', 'trên mặt bàn học'),
+  { kind: 'data', room: 'Phòng ngủ 1', x: 3.44, z: 8.8, y: 0.95, n: '-z', circuit: '', note: 'mạng LAN, cạnh ổ bàn học' },
+  S('Phòng ngủ 1', 5.41, 8.8, 0.4, '-z', 'C6', 'tường hậu, giữa cửa sổ và tủ áo'),
+  { kind: 'tv', room: 'Phòng ngủ 1', x: 6.34, z: 6.4, y: 1.35, n: '-x', circuit: 'C6', note: 'tivi 43"' },
+  S('Phòng ngủ 1', 6.34, 6.15, 0.95, '-x', 'C6', 'tivi'),
   { kind: 'ac', room: 'Phòng ngủ 1', x: 5.95, z: 8.8, y: 2.85, n: '-z', circuit: 'C8', note: '9000 BTU, trên tủ áo' },
   { kind: 'acOut', room: 'Phòng ngủ 1', x: 5.95, z: 9.0, y: 2.3, n: '+z', circuit: 'C8', note: 'cục nóng, tường hậu sau tủ áo' },
   // ---- Phòng ngủ 2 ----
-  SW1('Phòng ngủ 2', 9.07, 5.05, 1.25, '+z', 'C2', 'cạnh cửa: 4 spotlight góc'),
-  SW1('Phòng ngủ 2', 8.78, 5.05, 0.6, '+z', 'C2', 'tab đầu giường: downlight cạnh cửa sổ', bedLamp('Phòng ngủ 2')),
-  S('Phòng ngủ 2', 8.68, 5.05, 0.6, '+z', 'C6', 'tab đầu giường'),
+  SW1('Phòng ngủ 2', 9.0, 5.05, 1.25, '+z', 'C2', 'cạnh cửa: 4 spotlight góc'),
+  SW1('Phòng ngủ 2', 8.62, 5.05, 0.6, '+z', 'C2', 'tab đầu giường: downlight cạnh cửa sổ', bedLamp('Phòng ngủ 2')),
+  S('Phòng ngủ 2', 8.52, 5.05, 0.6, '+z', 'C6', 'tab đầu giường'),
+  { kind: 'breaker', room: 'Phòng ngủ 2', x: 8.73, z: 5.05, y: 0.6, n: '+z', circuit: '', note: 'aptomat điều hoà (tab đầu giường)' },
   S('Phòng ngủ 2', 9.97, 8.8, 0.4, '-z', 'C6', 'bàn học (dưới điều hoà)'), S('Phòng ngủ 2', 10.52, 8.8, 0.95, '-z', 'C6', 'trên mặt bàn học'),
   { kind: 'data', room: 'Phòng ngủ 2', x: 10.62, z: 8.8, y: 0.95, n: '-z', circuit: '', note: 'mạng LAN, cạnh ổ bàn học' },
-  S('Phòng ngủ 2', 9.6, 8.8, 0.4, '-z', 'C6', 'tường hậu, giữa cửa sổ và bàn học'),
+  S('Phòng ngủ 2', 9.6, 8.8, 0.4, '-z', 'C6', 'tường hậu, giữa cửa sổ và tủ áo'),
   { kind: 'tv', room: 'Phòng ngủ 2', x: 7.16, z: 8.8, y: 1.35, n: '-z', circuit: 'C6', note: 'tivi 43"' },
   S('Phòng ngủ 2', 6.91, 8.8, 0.95, '-z', 'C6', 'tivi'),
   { kind: 'ac', room: 'Phòng ngủ 2', x: 10.27, z: 8.8, y: 2.85, n: '-z', circuit: 'C9', note: '9000 BTU, trên tủ áo' },
@@ -105,6 +115,7 @@ export const ELEC: ElecItem[] = [
   SW('Phòng ngủ 3', 11.78, 0.2, 0.6, '+z', 'C2', 'tab đầu giường: 4 spotlight góc'),
   SW1('Phòng ngủ 3', 11.92, 0.2, 0.6, '+z', 'C2', 'tab đầu giường: downlight giữa phòng', bedLamp('Phòng ngủ 3')),
   S('Phòng ngủ 3', 11.63, 0.2, 0.6, '+z', 'C7', 'tab đầu giường'),
+  { kind: 'breaker', room: 'Phòng ngủ 3', x: 11.78, z: 0.2, y: 0.84, n: '+z', circuit: '', note: 'aptomat điều hoà (trên công tắc tab đầu giường)' },
   S('Phòng ngủ 3', 10.3, 0.2, 0.4, '+z', 'C7', 'bàn học'),
   { kind: 'data', room: 'Phòng ngủ 3', x: 10.4, z: 0.2, y: 0.4, n: '+z', circuit: '', note: 'mạng LAN, cạnh ổ bàn học' },
   { kind: 'tv', room: 'Phòng ngủ 3', x: 10.05, z: 2.45, y: 1.35, n: '+x', circuit: 'C7', note: 'tivi 43"' },
@@ -112,13 +123,14 @@ export const ELEC: ElecItem[] = [
   { kind: 'ac', room: 'Phòng ngủ 3', x: 13.8, z: 2.7, y: 2.85, n: '-x', circuit: 'C10', note: '9000 BTU, cuối giường' },
   { kind: 'acOut', room: 'Phòng ngủ 3', x: 14.0, z: 2.7, y: 2.3, n: '+x', circuit: 'C10', note: 'cục nóng, tường hồi tây' },
   // ---- Phòng thờ ----
-  SW1('Phòng thờ', 2.45, 5.05, 1.25, '+z', 'C2', 'cạnh lối vào, trên trụ vách gỗ (1 chiều)'),
-  S('Phòng thờ', 2.55, 7.98, 1.3, '-x', 'C3', 'đèn thờ'), S('Phòng thờ', 0.14, 8.4, 0.4, '+x', 'C3'),
+  SW1('Phòng thờ', 2.33, 5.05, 1.25, '+z', 'C2', 'cạnh lối vào, trên trụ vách gỗ (1 chiều)'),
+  S('Phòng thờ', 2.44, 7.98, 1.3, '-x', 'C3', 'đèn thờ'), S('Phòng thờ', 0.14, 8.4, 0.4, '+x', 'C3'),
   // ---- Hành lang ----
   SW('Hành lang', 10.3, 4.95, 1.25, '-z', 'C2', 'từ bếp'),
   // secondary wifi access point on the corridor wall beside the WC / Lavabo entrance (owner's choice), its socket beside it
   { kind: 'wifi', room: 'Hành lang', x: 11.25, z: 4.95, y: 2.4, n: '-z', circuit: 'C12', note: 'wifi phụ, hành lang cạnh WC' },
   S('Hành lang', 11.0, 4.95, 2.4, '-z', 'C12', 'nguồn wifi phụ'), SW('Hành lang', 13.5, 4.95, 1.25, '-z', 'C2', 'cạnh cửa hông'),
+  SW1('Hành lang', 13.62, 4.95, 1.25, '-z', 'C6', 'cạnh cửa hông: đèn mái đua sau nhà (nguồn hành lang)', OUT_EAVE_BACK),
   SW1('Lavabo', 13.36, 4.95, 1.25, '-z', 'C2', 'cạnh công tắc hành lang: 1 đèn khu giặt + rửa'),
   S('Hành lang', 11.6, 4.05, 0.4, '+z', 'C7', 'máy hút bụi'),
   // ---- Giặt + rửa ----
@@ -135,8 +147,11 @@ export const ELEC: ElecItem[] = [
   { kind: 'camera', room: 'Ngoài nhà', x: 14.0, z: 0.35, y: 2.9, n: '+x', circuit: 'C12', note: 'camera ngoài trời wifi, sau nhà cạnh P. ngủ 3', wireless: true },
   S('Ngoài nhà', 14.0, 0.55, 2.9, '+x', 'C12', 'nguồn camera sau nhà (IP65)'),
 ];
+// every item on its room's branch circuit (owner's choice: one breaker + cable per room); data points stay off-board
+for (const e of ELEC) if (e.kind !== 'panel' && e.kind !== 'data') e.circuit = circuitOf(e.room);
 
 export const ELEC_NAMES: Record<ElecKind, string> = {
+  breaker: 'Aptomat tại chỗ (điều hoà, bếp từ)',
   switch2: 'Công tắc 2 chiều', switch1: 'Công tắc 1 chiều', socket: 'Ổ cắm đôi 3 chấu', data: 'Ổ mạng + truyền hình', ac: 'Điều hoà (cục lạnh)', tv: 'Tivi treo tường',
   heater: 'Bình nóng lạnh', heaterSw: 'Công tắc nóng lạnh 2 cực', camera: 'Camera an ninh', panel: 'Tủ điện tổng', acOut: 'Cục nóng điều hoà', wifi: 'Bộ phát wifi', fanCtl: 'Hộp số quạt trần',
 };
