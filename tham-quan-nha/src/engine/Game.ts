@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS3DObject, CSS3DRenderer } from 'three/examples/jsm/renderers/CSS3DRenderer.js';
 import { buildHouse, toWorld, type Bed, type Door, type House, type Leaf, type ObjInfo, type Seat, type Win } from './house';
-import { PlanMap, emptyLayout, fmtM, normalizeLayout, parseYouTube, DOOR_SPECS, GROUND, ROOM_DIMS, TV_DEFAULT_URL, type Layout } from './layout';
+import { PlanMap, emptyLayout, fmtM, normalizeLayout, parseYouTube, DOOR_SPECS, GROUND, ROOM_DIMS, ROAD_C, SITE, TV_DEFAULT_URL, type Layout } from './layout';
 import { HIP, makeCharacter, poseCharacter, restPose, type Character } from './character';
 import { blocked, floorTop, leafSegment, STEP } from './collision';
 import { Minimap } from './minimap';
@@ -27,6 +27,10 @@ export interface HudState {
   anyWardrobeClosed: boolean;
   /** Dimension overlay (room sizes, m², wall and window lengths) is shown. */
   dimsOn: boolean;
+  /** site / outside dimensions shown over the 3D perspective (roof kept) */
+  dimsPersp: boolean;
+  /** the flat-roofed outbuilding in front of the house is shown */
+  annexOn: boolean;
   // tour
   room: string;
   /** Text of the action E would perform, or null when nothing is in reach. */
@@ -80,6 +84,8 @@ export class Game {
   private map = new PlanMap();
   private bounds = { x0: -14.5, x1: 12.5, z0: -10, z1: 10 };
   private dimsOn = false;
+  private dimsPersp = false;
+  private annexOn = false;   // the outbuilding in front starts hidden (owner's choice)
 
   // overview state
   private roofOn = false;
@@ -128,6 +134,7 @@ export class Game {
     this.hero.root.visible = this.hero.shadow.visible = false;
     this.minimap = new Minimap(mapCanvas, this.house);
     this.dims = buildDimensions(this.scene);
+    this.applyAnnex();
     // ring around the player's feet, drawn through walls, so the character is easy to find from above
     this.marker = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.46, 40),
       new THREE.MeshBasicMaterial({ color: 0x2f6fb3, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, fog: false }));
@@ -170,8 +177,9 @@ export class Game {
     this.house.doors.forEach((d, i) => { if (keepDoors[i]) { d.open = true; d.t = d.o; d.g.rotation.y = d.o; } });
     this.house.windows.forEach((w, i) => { if (keepWins[i]) this.setWin(w, true); });
     this.dims = buildDimensions(this.scene, this.map, this.house.mirrorZ);
+    this.applyAnnex();
     this.minimap = new Minimap(this.mapCanvas, this.house, [this.map.houseW, this.map.houseD]);
-    this.bounds = { x0: -14.5, x1: this.map.mx(19.5) - 7, z0: -10, z1: this.map.mz(14.5) - 4.5 };
+    this.bounds = { x0: this.map.mx(ROAD_C - SITE.ROAD_W / 2 - 3) - 7, x1: this.map.mx(SITE.REAR - 0.1) - 7, z0: -10, z1: this.map.mz(14.5) - 4.5 };
     this.applyLights(); this.ghost.clear(); this.applyStructure();
     if (tvWas) this.tvOnWith(layout.tvUrl || TV_DEFAULT_URL); // re-attach to the rebuilt screen (maybe a new link)
     this.hudKey = '';
@@ -186,6 +194,9 @@ export class Game {
     this.roomOn[room] = !this.roomOn[room]; this.applyLights();
     this.onToast(`${this.roomOn[room] ? 'Đã bật' : 'Đã tắt'} đèn ${roomTitle(room)}`);
   };
+  isLightsOn = () => this.lightsOn;
+  /** Set the evening lights without a toast (used by the perspective export). */
+  setLightsOn = (on: boolean) => { if (this.lightsOn === on) return; this.lightsOn = on; for (const r of Object.keys(this.house.lights.rooms)) this.roomOn[r] = on; this.applyLights(); };
   toggleLights = () => { this.lightsOn = !this.lightsOn; for (const r of Object.keys(this.house.lights.rooms)) this.roomOn[r] = this.lightsOn; this.applyLights(); this.onToast(this.lightsOn ? 'Đã bật đèn (chiều tối)' : 'Đã tắt đèn'); };
   /** Lights on = evening: dim sky and sun, bulbs bright, washes and sconce / porch lights on. */
   private applyLights() {
@@ -364,6 +375,19 @@ export class Game {
     // the overlay is a floor plan: hide the roof so it can be read from above
     if (this.dimsOn && this.mode === 'overview') this.setRoof(false);
     this.onToast(this.dimsOn ? 'Đang hiện kích thước (theo bản vẽ thực tế)' : 'Đã ẩn kích thước');
+  };
+  /** Show / hide the flat-roofed outbuilding in front of the house (and its collision box). */
+  toggleAnnex = () => { this.annexOn = !this.annexOn; this.applyAnnex(); this.onToast(this.annexOn ? 'Đã hiện nhà mái bằng phía trước' : 'Đã ẩn nhà mái bằng phía trước'); };
+  private applyAnnex() {
+    const a = this.house.annex, i = this.house.solids.indexOf(a.solid);
+    a.group.visible = this.annexOn;
+    this.dims.annex.visible = this.annexOn;
+    if (this.annexOn && i < 0) this.house.solids.push(a.solid); else if (!this.annexOn && i >= 0) this.house.solids.splice(i, 1);
+  }
+  /** Outside + site dimensions over the 3D perspective: the roof stays, room dimensions are left out. */
+  toggleDimsPersp = () => {
+    this.dimsPersp = !this.dimsPersp;
+    this.onToast(this.dimsPersp ? 'Đang hiện kích thước trên phối cảnh (đất, đường, nhà)' : 'Đã ẩn kích thước phối cảnh');
   };
   toggleAllWardrobes = () => { const open = this.house.wardrobes.some(w => !w.open); this.house.wardrobes.forEach(w => this.setWin(w, open)); };
   toggleAllWindows = () => { const open = this.house.windows.some(w => !w.open); this.house.windows.forEach(w => this.setWin(w, open)); };
@@ -647,8 +671,9 @@ export class Game {
       this.dims.slab.visible = !this.tilesOn && h.roof.visible;
       h.loft.visible = this.loftOn;
       h.labels.forEach(s => { s.visible = !this.roofOn && !this.dimsOn; });
-      this.dims.group.visible = this.dimsOn && !this.roofOn;
-      this.dims.rooms.forEach(g => { g.visible = true; }); this.dims.exterior.visible = true;
+      const plan = this.dimsOn && !this.roofOn;
+      this.dims.group.visible = plan || this.dimsPersp;
+      this.dims.rooms.forEach(g => { g.visible = plan; }); this.dims.exterior.visible = true;
       this.controls.update();
     } else {
       this.updatePlayer(dt, now);
@@ -667,7 +692,7 @@ export class Game {
 
     const hud: HudState = {
       mode: this.mode, roofOn: this.roofOn, loftOn: this.loftOn, tilesOn: this.tilesOn, padFooting: this.padOn, rackDown: this.rackDown,
-      anyDoorClosed: h.doors.some(d => !d.open), anyWindowClosed: h.windows.some(w => !w.open), anyWardrobeClosed: h.wardrobes.some(w => !w.open), dimsOn: this.dimsOn,
+      anyDoorClosed: h.doors.some(d => !d.open), anyWindowClosed: h.windows.some(w => !w.open), anyWardrobeClosed: h.wardrobes.some(w => !w.open), dimsOn: this.dimsOn, dimsPersp: this.dimsPersp, annexOn: this.annexOn,
       room: room ?? (this.mode === 'tour' && this.p.z < -4.5 && this.p.z > -6.1 && this.p.x > -8.3 && this.p.x < this.map.mx(14.6) - 7 ? 'Lối đi bên hông' : 'Sân vườn'), prompt: this.mode === 'tour' ? this.promptFor(n) : null,
       firstPerson: this.firstPerson, aerial: this.aerial, roofMode: this.roofMode, lying: this.lying?.kind === 'lie', sitting: this.lying?.kind === 'sit',
       houseSize: `${fmtM(this.map.houseD)} × ${fmtM(this.map.houseW)} m`, lightsOn: this.lightsOn, tvOn: !!this.tv,

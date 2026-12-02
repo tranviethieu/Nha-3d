@@ -642,7 +642,7 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
     const cols = [...S.cols].sort((a, b) => (+a.porch - +b.porch) || (Math.round(a.z * 4) - Math.round(b.z * 4)) || (a.x - b.x)).map((c2, i) => ({ ...c2, id: `C${i + 1}` }));
     const near = (a: number, b: number, tol = 0.16) => Math.abs(a - b) <= tol;
     // beams: supports = columns on the beam line; spans between them; ends without a column land on another beam
-    const beams = S.beams.filter(b => Math.hypot(b.x1 - b.x0, b.z1 - b.z0) > 0.5).map((b, i) => {
+    const beams = S.beams.filter(b => b.tie && Math.hypot(b.x1 - b.x0, b.z1 - b.z0) > 0.5).map((b, i) => {
       const alongX = Math.abs(b.x1 - b.x0) >= Math.abs(b.z1 - b.z0), a0 = alongX ? Math.min(b.x0, b.x1) : Math.min(b.z0, b.z1), a1 = alongX ? Math.max(b.x0, b.x1) : Math.max(b.z0, b.z1), at = alongX ? b.z0 : b.x0;
       const sup = cols.filter(c2 => near(alongX ? c2.z : c2.x, at) && (alongX ? c2.x : c2.z) >= a0 - 0.2 && (alongX ? c2.x : c2.z) <= a1 + 0.2).sort((p, q) => (alongX ? p.x - q.x : p.z - q.z));
       const stops = [a0, ...sup.map(c2 => alongX ? c2.x : c2.z), a1].sort((p, q) => p - q);
@@ -1152,7 +1152,7 @@ export async function exportDesignPdf(game: Game, onProgress: (s: string) => voi
     // walls, columns, beams under the slab: dashed
     g.setLineDash([7, 5]); g.strokeStyle = '#3d4450'; g.lineWidth = 1.6;
     for (const w of d.walls) g.strokeRect(...rr(map.mx(w[0]), map.mz(w[1]), map.mx(w[2]), map.mz(w[3])));
-    g.strokeStyle = 'rgba(184,106,44,.8)'; for (const b of S2.beams) { g.beginPath(); g.moveTo(...P(b.x0, b.z0)); g.lineTo(...P(b.x1, b.z1)); g.stroke(); }
+    g.strokeStyle = 'rgba(184,106,44,.8)'; for (const b of S2.beams.filter(b => b.tie)) { g.beginPath(); g.moveTo(...P(b.x0, b.z0)); g.lineTo(...P(b.x1, b.z1)); g.stroke(); }
     g.setLineDash([]);
     for (const c2 of S2.cols) { const [x, y] = P(c2.x, c2.z), hs = Math.abs(P(c2.x + 0.11, c2.z)[0] - x); g.fillStyle = '#5b6573'; g.fillRect(x - hs, y - hs, 2 * hs, 2 * hs); }
     // level tags

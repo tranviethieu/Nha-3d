@@ -83,6 +83,18 @@ export const ROOF_ACCESS = { WALK_Z1: 3.6, LADDER: [3.17, 3.58] as [number, numb
 /** Yard / side-path level, as in the owner's reference section 1-1: the floor (0) stands 0.76 above it, five risers
  *  (≈ 152) at every outside door. */
 export const GROUND = -0.76;
+/** Site in front of / behind the house (owner's choice, default plan coords): a 5 m road in front of the facade (east,
+ *  running along z), its centre line 35 m from the rear boundary, which is 1.5 m behind the back of the house (x 15.5). */
+/** SETBACK: hành lang lưu không, 7.5 m each side of the road centre line (the plot's front line is at ROAD_C + 7.5). */
+export const SITE = { REAR: 15.5, DEPTH: 35, ROAD_W: 5, SETBACK: 7.5 };
+export const ROAD_C = SITE.REAR - SITE.DEPTH;   // road centre line (x −19.5)
+/** Flat-roofed outbuilding in front of the house on the ancestor-room side (owner's choice): 8 m long towards the road,
+ *  starting 0.5 m beyond the foot of the porch steps (x1 = 1.0 − PORCH_FLOOR − 5 treads of 0.3 − 0.5), 4 m wide
+ *  (z 5.0 … 9.0, the ancestor room's width, flush with the back wall line), 5 m high from the yard. */
+/** Red line on the ground on the right-hand side of the house (north, seen from the road), 0.8 m out from the main
+ *  house's outer wall face z = 9 (owner's request), from the lưu không line to the rear boundary. */
+export const NORTH_LINE = 9 + 0.8;
+export const ANNEX = { x1: 1.0 - 1.53 - 1.5 - 0.5, L: 8, z0: 5.0, z1: 9.0, H: 5 };
 /** Risers from the yard to the floor and their height. */
 export const RISERS = Math.round(-GROUND / 0.15), RISE = -GROUND / RISERS;
 /** The porch was made deeper after the owner's reference house: columns, beams, slab, steps, pedestals and the porch

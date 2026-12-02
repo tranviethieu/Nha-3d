@@ -135,6 +135,16 @@ export default function App() {
     finally { setPdfBusy(false); }
   };
 
+  // "Xuất phối cảnh": a separate PDF of perspective renders (far, mid, close-ups, evening); no code gate (owner's request)
+  const exportViews = async (x: Game) => {
+    if (pdfBusy) return;
+    const say = (text: string) => setToast({ text, id: Date.now() });
+    setPdfBusy(true);
+    try { const { exportPerspectivePdf } = await import('./engine/exportViews'); await exportPerspectivePdf(x, say); say('Đã xuất file PDF phối cảnh'); }
+    catch (e) { say('Không xuất được phối cảnh: ' + (e as Error).message); }
+    finally { setPdfBusy(false); }
+  };
+
   // overview bar: the main actions, the rest under "Chi tiết"
   const overviewButtons = [
     { icon: 'ti-settings', label: 'Cài đặt', run: () => setSettingsOpen(o => !o) },
@@ -148,9 +158,12 @@ export default function App() {
     { icon: 'ti-cube', label: 'Phối cảnh', run: (x: Game) => x.viewPerspective() },
     { icon: 'ti-door', label: hud?.anyDoorClosed === false ? 'Đóng tất cả cửa' : 'Mở tất cả cửa', run: (x: Game) => x.toggleAllDoors() },
     { icon: 'ti-ruler-measure', label: hud?.dimsOn ? 'Ẩn kích thước' : 'Hiện kích thước', run: (x: Game) => x.toggleDims() },
+    { icon: 'ti-building-warehouse', label: hud?.annexOn === false ? 'Hiện nhà phía trước' : 'Ẩn nhà phía trước', run: (x: Game) => x.toggleAnnex() },
+    { icon: 'ti-ruler-2', label: hud?.dimsPersp ? 'Ẩn kích thước phối cảnh' : 'Kích thước phối cảnh', run: (x: Game) => x.toggleDimsPersp() },
     { icon: 'ti-file-type-pdf', label: pdfBusy ? 'Đang xuất…' : 'Xuất PDF', run: (x: Game) => { void exportPdf(x); } },
     { icon: 'ti-ruler-2', label: pdfBusy ? 'Đang xuất…' : 'Bản vẽ KT', run: (x: Game) => { void exportCad(x); } },
     { icon: 'ti-plug', label: pdfBusy ? 'Đang xuất…' : 'Bản vẽ điện nước', run: (x: Game) => { void exportCad(x, 'dn'); } },
+    { icon: 'ti-photo', label: pdfBusy ? 'Đang xuất…' : 'Xuất phối cảnh', run: (x: Game) => { void exportViews(x); } },
   ];
   const detailButtons = [
     { icon: 'ti-stack-2', label: hud?.padFooting ? 'Xem móng bè (hiện tại)' : 'Xem móng đơn cũ', run: (x: Game) => x.toggleFooting() },

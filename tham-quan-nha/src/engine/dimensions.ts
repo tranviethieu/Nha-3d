@@ -2,7 +2,7 @@
 // dimension lines per room, overall 14 x 9 m and window widths. Drawn flat on the floor, on top of
 // everything (depthTest off) so it reads like an annotated plan.
 import * as THREE from 'three';
-import { FLAT_ROOF, ROOM_DIMS, PlanMap, THO_X, GROUND, WALL_H, PORCH_DROP, PORCH_COL, PORCH_NZ, PORCH_SZ, fmtM } from './layout';
+import { ANNEX, NORTH_LINE, FLAT_ROOF, SITE, ROAD_C, PORCH_FLOOR, RISERS, ROOM_DIMS, PlanMap, THO_X, GROUND, WALL_H, PORCH_DROP, PORCH_COL, PORCH_NZ, PORCH_SZ, fmtM } from './layout';
 
 export { ROOM_DIMS, type RoomDim } from './layout';
 
@@ -88,6 +88,8 @@ export interface Dimensions {
   group: THREE.Group;
   /** heights of the poured BTCT roof, shown with the tiles hidden */
   slab: THREE.Group;
+  /** dimensions of the flat-roofed outbuilding (hidden with it) */
+  annex: THREE.Group;
   /** One group per room, keyed by the rooms.ts name. */
   rooms: Map<string, THREE.Group>;
   exterior: THREE.Group;
@@ -129,6 +131,30 @@ export function buildDimensions(scene: THREE.Scene, map: PlanMap = new PlanMap()
   exterior.add(dimension(map.mx(THO_X), -1.0, HW, -1.0, `${fmtM(map.houseW)} m`, Y_OUT, 0.7));
   const pathDim = dimension(-0.9, 0, -0.9, -1.5, '1.5 m', Y_OUT, 0.5); // side path width (site: never mirrored)
   exterior.add(pathDim);
+  // the plot (owner's choice): road 5 m, road centre line → rear boundary 35 m, back of the house → rear boundary 1.5 m
+  const siteDims = new THREE.Group(), RE = ROAD_C + SITE.ROAD_W / 2, RW = ROAD_C - SITE.ROAD_W / 2, ZS = 13.2;
+  siteDims.add(dimension(map.mx(RW), ZS - 1.4, map.mx(RE), ZS - 1.4, `Đường ${fmtM(SITE.ROAD_W)} m`, Y_OUT, 1.6));
+  siteDims.add(dimension(map.mx(ROAD_C), ZS, map.mx(SITE.REAR), ZS, `${fmtM(map.mx(SITE.REAR) - map.mx(ROAD_C))} m tới ranh sau`, Y_OUT, 2.4));
+  siteDims.add(dimension(map.mx(14), ZS - 1.4, map.mx(SITE.REAR), ZS - 1.4, '1.5 m', Y_OUT, 0.5));
+  // in front of the porch (owner's request): road centre → lưu không line → foot of the steps → porch edge, and the
+  // total from the line to the porch edge
+  { const LK = ROAD_C + SITE.SETBACK, SE = 1.0 - PORCH_FLOOR, SX0 = SE - RISERS * 0.3, zc = (PORCH_SZ + PORCH_NZ) / 2, zt = PORCH_SZ - 0.9;
+    siteDims.add(dimension(map.mx(ROAD_C), zc, map.mx(LK), zc, `${fmtM(map.mx(LK) - map.mx(ROAD_C))} m`, Y_OUT, 1.3));
+    siteDims.add(dimension(map.mx(LK), zc, map.mx(SX0), zc, `${fmtM(map.mx(SX0) - map.mx(LK))} m tới bậc`, Y_OUT, 2.0));
+    siteDims.add(dimension(map.mx(SX0), zc, map.mx(SE), zc, `${fmtM(map.mx(SE) - map.mx(SX0))} m bậc`, Y_OUT, 0.9));
+    siteDims.add(dimension(map.mx(LK), zt, map.mx(SE), zt, `${fmtM(map.mx(SE) - map.mx(LK))} m tới hiên`, Y_OUT, 2.0)); }
+  siteDims.add(dimension(map.mx(ROAD_C - SITE.SETBACK), ZS + 1.4, map.mx(ROAD_C), ZS + 1.4, `Lưu không ${fmtM(SITE.SETBACK)} m`, Y_OUT, 2.0));
+  // ancestor-room front wall (outer face THO_X) → the outbuilding's back wall
+  const annexDims = new THREE.Group(); exterior.add(annexDims);
+  annexDims.add(dimension(map.mx(ANNEX.x1), 7.3, map.mx(THO_X), 7.3, `${fmtM(map.mx(THO_X) - map.mx(ANNEX.x1))} m`, Y_OUT, 0.9));
+  // red line 0.8 m off the house's north wall
+  exterior.add(dimension(map.mx(12), map.mz(9), map.mx(12), map.mz(9) + (NORTH_LINE - 9), `${fmtM(NORTH_LINE - 9)} m`, Y_OUT, 0.7));
+  // the flat-roofed outbuilding: length, width, height (with the house, so they follow the mirror)
+  { const A = ANNEX, x0 = map.mx(A.x1 - A.L), x1 = map.mx(A.x1);
+    annexDims.add(dimension(x0, A.z1 + 0.8, x1, A.z1 + 0.8, `Nhà mái bằng ${fmtM(A.L)} m`, Y_OUT, 1.8));
+    annexDims.add(dimension(x0 - 0.8, A.z0, x0 - 0.8, A.z1, `${fmtM(A.z1 - A.z0)} m`, Y_OUT, 0.9));
+    annexDims.add(vDimension(x0 - 0.8, A.z1, GROUND, GROUND + A.H, [{ text: `Cao ${fmtM(A.H)} m`, px: 40, weight: 800 }], 1.2)); }
+  exterior.add(siteDims);
   exterior.add(dimension(HW + 1, 0, HW + 1, HD, `${fmtM(map.houseD)} m`, Y_OUT, 0.6));
   // window widths, on a line 0.45 m outside the wall each window is in
   for (const { rect: r, w } of map.windows.filter(w => !w.hidden)) {
@@ -152,7 +178,7 @@ export function buildDimensions(scene: THREE.Scene, map: PlanMap = new PlanMap()
   group.add(exterior);
 
   if (mirrorZ !== null) {
-    const site = new Set<THREE.Object3D>(); pathDim.traverse(o => site.add(o));
+    const site = new Set<THREE.Object3D>(); pathDim.traverse(o => site.add(o)); siteDims.traverse(o => site.add(o));
     group.traverse(o => { if (((o as THREE.Mesh).isMesh || (o as THREE.Sprite).isSprite) && !site.has(o)) o.position.z = mirrorZ - o.position.z; });
   }
   // the poured roof (owner: "ẩn mái ngói" shows the BTCT slabs with their levels): slab tops, the porch step-down,
@@ -169,7 +195,7 @@ export function buildDimensions(scene: THREE.Scene, map: PlanMap = new PlanMap()
   if (mirrorZ !== null) slab.traverse(o => { if ((o as THREE.Mesh).isMesh || (o as THREE.Sprite).isSprite) o.position.z = mirrorZ - o.position.z; });
   scene.add(slab);
   scene.add(group);
-  return { group, rooms, exterior, slab };
+  return { group, rooms, exterior, slab, annex: annexDims };
 }
 
 /** Turn every card (in 90° steps) so its text is upright for a camera looking along `fwd`. */

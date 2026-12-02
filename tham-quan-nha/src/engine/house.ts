@@ -3,9 +3,11 @@
 // they subtract (7, 4.5) so the house is centered on the world origin.
 import * as THREE from 'three';
 import { RAFT, RAFT_RECTS, raftLayout } from './raft';
+import { buildGarden } from './garden';
+import { buildGateCarport } from './gate';
 import { BED_LIGHTS, ELEC, OUT_EAVE_BACK, OUT_EAVE_FRONT, OUT_EAVE_LEFT, OUT_PORCH, OUT_WASH, bedLamp } from './electrical';
 import { PIPES, PIPE_STYLE, ROOF_DRAIN, RAIN_PITS, SHAFT, FLOOR_DRAINS, SEPTIC, MANHOLES, VALVES, TAPS, TANK, SOLAR } from './plumbing';
-import { LIGHT_SPACING, MAIN_SIDE, MAIN_TRANSOM, PlanMap, ROOM_DIMS, THO_SCREEN, THO_X, GROUND, PORCH_OUT, PORCH_NZ, PORCH_SZ, PORCH_COL, PORCH_FLOOR, PORCH_EAVE, PORCH_FRONT, RISERS, RISE, emptyLayout, type Layout, WALL_H, PORCH_DROP, FLAT_ROOF, ROOF_ACCESS } from './layout';
+import { LIGHT_SPACING, MAIN_SIDE, MAIN_TRANSOM, PlanMap, ROOM_DIMS, THO_SCREEN, THO_X, GROUND, PORCH_OUT, PORCH_NZ, PORCH_SZ, PORCH_COL, PORCH_FLOOR, PORCH_EAVE, PORCH_FRONT, RISERS, RISE, SITE, ROAD_C, ANNEX, NORTH_LINE, emptyLayout, type Layout, WALL_H, PORCH_DROP, FLAT_ROOF, ROOF_ACCESS } from './layout';
 
 export type Dir = '+x' | '-x' | '+z' | '-z';
 /** Axis-aligned box in WORLD coordinates. */
@@ -45,6 +47,8 @@ export interface House {
   roofTiles: THREE.Group;
   /** The WC slab at +2.4 (WC ceiling / storage-loft floor) and the boxes on it, hidden on its own ("mái kho"). */
   loft: THREE.Group;
+  /** the flat-roofed outbuilding in front (layout.ts ANNEX), hideable; its collision box */
+  annex: { group: THREE.Group; solid: Rect };
   rack: { group: THREE.Group; armL: THREE.Mesh; armR: THREE.Mesh };
   /** Centre of the dish rack, WORLD (for the E prompt). */
   rackPos: [number, number];
@@ -65,7 +69,7 @@ export interface House {
     /** Column centres and tie-beam centre lines in EDITED plan coords (for the labelled C / D plan in the PDF). */
     /** the foundation groups inside `group`: raft on bamboo piles (shown) and the old pad footings */
     raft: THREE.Group; pad: THREE.Group; raftPiles: number;
-    cols: { x: number; z: number; porch: boolean; /** footing type MĐ1…MĐ4 and size (m); '' / 0 on the porch */ foot: string; B: number; /** C1 / C2 / C3 */ ct: string; trib: number }[]; beams: { x0: number; z0: number; x1: number; z1: number; porch: boolean }[] };
+    cols: { x: number; z: number; porch: boolean; /** footing type MĐ1…MĐ4 and size (m); '' / 0 on the porch */ foot: string; B: number; /** C1 / C2 / C3 */ ct: string; trib: number }[]; beams: { x0: number; z0: number; x1: number; z1: number; porch: boolean; /** has a tie beam at the roof (dầm giằng mái), not only a ground beam */ tie: boolean }[] };
   /** Wall boxes [x0, z0, x1, z1] in DEFAULT plan coords (map them with mx / mz), for drawn floor plans. */
   walls: number[][];
   /** Light switches (WORLD x, z) and the light group they toggle (a room, or `bedLamp(room)`). */
@@ -212,7 +216,22 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
   // a 1.5 m paved side path, a 1.8 m boundary wall, and beyond it a ditch (mương) running the whole length.
   const site0=scene.children.length,siteF0=floors.length,siteS0=solids.length;
   const grass=M(0xb7cc9c);
-  box(-8,-6,20,-3.4,GROUND-0.02,GROUND,grass,false);box(-8,-1.7,20,15,GROUND-0.02,GROUND,grass,false);
+  // the plot runs from the road edge in front (east) to the rear boundary 1.5 m behind the house (SITE)
+  const RE=ROAD_C+SITE.ROAD_W/2,RW=ROAD_C-SITE.ROAD_W/2,XR=SITE.REAR;
+  box(RE,-6,XR+0.2,-3.4,GROUND-0.02,GROUND,grass,false);box(RE,-1.7,XR+0.2,15,GROUND-0.02,GROUND,grass,false);
+  box(RW-6,-12,RW,22,GROUND-0.02,GROUND,grass,false);box(XR+0.2,-6,XR+6,15,GROUND-0.04,GROUND-0.02,grass,false);
+  // the 5 m road (asphalt) along the front, white edge lines, a dashed centre line, concrete kerbs
+  {const asph=M(0x55585c),paint=M(0xf1f1ec);
+    box(RW,-12,RE,22,GROUND-0.02,GROUND+0.01,asph,false);
+    for(const x of [RW+0.15,RE-0.27])box(x,-12,x+0.12,22,GROUND+0.01,GROUND+0.014,paint,false);
+    for(let z=-12;z<22;z+=4)box(ROAD_C-0.06,z,ROAD_C+0.06,z+2,GROUND+0.01,GROUND+0.014,paint,false);
+    for(const x of [RW-0.15,RE])box(x,-12,x+0.15,22,GROUND,GROUND+0.12,M(0xbdb8ae),false);
+    // hành lang lưu không: 7.5 m each side of the centre line (a paler verge), its limit dashed on the ground with
+    // boundary posts (mốc) where it meets the side boundary wall
+    const verge=M(0xc9d8b0),red=M(0xc0392b);
+    for(const [a,b] of [[RE+0.15,ROAD_C+SITE.SETBACK],[ROAD_C-SITE.SETBACK,RW-0.15]])box(a,-12,b,22,GROUND-0.02,GROUND+0.002,verge,false);
+    for(const x of [ROAD_C+SITE.SETBACK,ROAD_C-SITE.SETBACK])for(let z=-12;z<22;z+=1)box(x-0.04,z,x+0.04,z+0.6,GROUND+0.002,GROUND+0.006,red,false);
+    for(const z of [-1.5,15])box(ROAD_C+SITE.SETBACK-0.1,z-0.1,ROAD_C+SITE.SETBACK+0.1,z+0.1,GROUND,GROUND+0.5,M(0xe9e5dc),true);}
   // Raised concrete apron (sân bê tông đổ cao, owner's reference house) at the floor level (−0.010): along the side
   // path from x 0.6 to the west end and round the west gable, so the kitchen and side doors need no steps; a 1:4
   // ramp (3 m) brings it down to the yard at the front.
@@ -224,10 +243,14 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(v,3));geo.setIndex(idx);geo.computeVertexNormals();
     const ramp=new THREE.Mesh(geo,apMat);scene.add(ramp);scene.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo),edgeMat));
     const N=15;for(let i=0;i<N;i++){const a=X0+(X1-X0)*i/N,b=X0+(X1-X0)*(i+1)/N;floors.push({x0:a,x1:b,z0:Z0,z1:Z1,y0:GROUND,y1:y0+(y1-y0)*(i+0.5)/N});}}
-  box(-8,-1.7,20,-1.5,GROUND,GROUND+1.8,M(0xe9e5dc));box(-8,-1.73,20,-1.47,GROUND+1.8,GROUND+1.86,M(0xa9a39a),false); // wall + coping
+  const LK=ROAD_C+SITE.SETBACK; // the plot's front line (lưu không limit): the side boundary wall starts there
+  box(LK,-1.7,XR+0.2,-1.5,GROUND,GROUND+1.8,M(0xe9e5dc));box(LK,-1.73,XR+0.2,-1.47,GROUND+1.8,GROUND+1.86,M(0xa9a39a),false); // wall + coping
+  box(XR,-1.5,XR+0.2,NORTH_LINE+0.2,GROUND,GROUND+1.8,M(0xe9e5dc));box(XR-0.03,-1.5,XR+0.23,NORTH_LINE+0.2,GROUND+1.8,GROUND+1.86,M(0xa9a39a),false); // rear boundary wall
   const earth=M(0x7d6a4f);
-  box(-8,-3.4,20,-3.3,-1.2,GROUND,earth,false);box(-8,-1.8,20,-1.7,-1.2,GROUND,earth,false);box(-8,-3.4,20,-1.7,-1.25,-1.2,M(0x4f4636),false);
-  box(-8,-3.3,20,-1.8,-1.2,-0.8,new THREE.MeshStandardMaterial({color:0x5f8f86,transparent:true,opacity:0.85,roughness:0.15}),false);
+  // the ditch runs along the plot from its front line (lưu không limit, culverted under the verge) to the rear wall
+  box(LK,-3.4,XR+0.2,-3.3,-1.2,GROUND,earth,false);box(LK,-1.8,XR+0.2,-1.7,-1.2,GROUND,earth,false);box(LK,-3.4,XR+0.2,-1.7,-1.25,-1.2,M(0x4f4636),false);
+  box(LK,-3.3,LK+0.1,-1.8,-1.2,GROUND,earth,false);
+  box(LK+0.1,-3.3,XR+0.2,-1.8,-1.2,-0.8,new THREE.MeshStandardMaterial({color:0x5f8f86,transparent:true,opacity:0.85,roughness:0.15}),false);
   const site1=scene.children.length,siteF1=floors.length,siteS1=solids.length; // the site: not mirrored
   box(0,0,14,9,GROUND,0,M(0xcfc9be));box(THO_X,4.95,0,9,GROUND,0,M(0xcfc9be)); // + the ancestor room's front strip
   const PO=PORCH_OUT; // porch pushed out (deeper porch)
@@ -275,6 +298,24 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
   for(const [z0,z1] of [[PORCH_SZ-0.4,S0],[S1,PORCH_NZ+0.4]]){
     const cx0=Math.min(SX0-0.05,PORCH_COL-0.45);
     box(cx0,z0,SE,z1,GROUND,-0.02,stripeMat);box(cx0-0.02,z0-0.02,SE,z1+0.02,-0.02,0,riserMat);}
+  // flat-roofed outbuilding (nhà mái bằng) in front of the ancestor room, from the foot of the porch steps towards
+  // the road (layout.ts ANNEX): walls, a roof slab with a small overhang, a parapet with a coping; a door and two
+  // windows on the side facing the yard / porch steps (−z)
+  const annexG=new THREE.Group();scene.add(annexG);let annexSolid!:Rect;
+  {const A=ANNEX,x1=A.x1,x0=x1-A.L,z0=A.z0,z1=A.z1,yT=GROUND+A.H,wallA=M(map.color('wall')),trim=M(map.color('column')),dark=M(0x3a3f45),glass=M(0x6f8796);
+    box(x0,z0,x1,z1,GROUND,yT-0.6,wallA,true,null,annexG);                                                     // walls (solid massing)
+    box(x0-0.15,z0-0.15,x1+0.15,z1+0.15,yT-0.6,yT-0.45,trim,true,null,annexG);                                 // roof slab edge, overhang 150
+    box(x0,z0,x1,z0+0.15,yT-0.45,yT-0.05,wallA,true,null,annexG);box(x0,z1-0.15,x1,z1,yT-0.45,yT-0.05,wallA,true,null,annexG);   // parapet
+    box(x0,z0+0.15,x0+0.15,z1-0.15,yT-0.45,yT-0.05,wallA,true,null,annexG);box(x1-0.15,z0+0.15,x1,z1-0.15,yT-0.45,yT-0.05,wallA,true,null,annexG);
+    box(x0-0.03,z0-0.03,x1+0.03,z0+0.18,yT-0.05,yT,trim,true,null,annexG);box(x0-0.03,z1-0.18,x1+0.03,z1+0.03,yT-0.05,yT,trim,true,null,annexG);
+    box(x0-0.03,z0+0.18,x0+0.18,z1-0.18,yT-0.05,yT,trim,true,null,annexG);box(x1-0.18,z0+0.18,x1+0.03,z1-0.18,yT-0.05,yT,trim,true,null,annexG);
+    box(x0,z0-0.02,x1,z0,GROUND,GROUND+0.3,trim,false,null,annexG);                                       // plinth on the yard side
+    const dx=x0+A.L/2;box(dx-0.5,z0-0.03,dx+0.5,z0,GROUND,GROUND+2.4,dark,true,null,annexG);                   // door 1.0 × 2.4
+    for(const c of [x0+1.6,x1-1.6]){box(c-0.7,z0-0.03,c+0.7,z0,GROUND+1.0,GROUND+2.4,glass,true,null,annexG);box(c-0.78,z0-0.06,c+0.78,z0-0.03,GROUND+0.92,GROUND+1.0,trim,true,null,annexG);}
+    annexSolid={x0:mx(x0)-7,x1:mx(x1)-7,z0:mz(z0)-4.5,z1:mz(z1)-4.5,y0:GROUND,y1:yT};solids.push(annexSolid);}
+  // north boundary wall on the red line, 0.8 m out from the main house's north wall (owner's request), from the gate
+  // pillar at the plot's front line to the rear wall; same as the south wall (1.8 m + coping)
+  {const z=NORTH_LINE,xf=ROAD_C+SITE.SETBACK+0.2;box(xf,z,SITE.REAR,z+0.2,GROUND,GROUND+1.8,M(0xe9e5dc));box(xf,z-0.03,SITE.REAR,z+0.23,GROUND+1.8,GROUND+1.86,M(0xa9a39a),false);}
   // planting bed along the ancestor room's front wall (x THO_X), from the right pedestal to the back corner
   {const bx0=-0.75,bx1=THO_X,bz0=5.49,bz1=8.95,kerb=stripeMat,kh=GROUND+0.28;
     box(bx0,bz0,bx0+0.08,bz1,GROUND,kh,kerb);box(bx0,bz0,bx1,bz0+0.08,GROUND,kh,kerb);box(bx0,bz1-0.08,bx1,bz1,GROUND,kh,kerb);
@@ -880,7 +921,7 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
   const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
   const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,depthTest:false}));s.scale.set(2.2,0.5,1);s.position.set(mx(x)-7,E1+0.5,mz(z)-4.5);s.renderOrder=10;s.visible=false;scene.add(s);labels.push(s);return s;}
   ([['Sảnh',-0.2,2.5],['Phòng khách',3.6,2.8],['Bếp + ăn',8.0,3.9],['P. ngủ 3',11.9,2.7],['Hành lang',12.0,4.5],['P. thờ',1.4,7.0],['P. ngủ 1',4.5,6.3],['P. ngủ 2',8.55,6.3],['Lavabo',12.4,5.6],['WC1',11.64,7.3],['WC2',13.18,7.3],] as [string,number,number][]).forEach(l=>label(l[0],l[1],l[2]));
-  const siteLabels=[label('Lối đi',7.6,-0.75),label('Mương',7.6,-2.55)];
+  const siteLabels=[label('Lối đi',7.6,-0.75),label('Mương',7.6,-2.55),label('Đường 5 m',ROAD_C,6),label('Lưu không 7.5 m',ROAD_C+SITE.SETBACK-1.3,10),label('Ranh đất sau',SITE.REAR+0.9,11)];
   const roofG=new THREE.Group();scene.add(roofG);
   // the tile layer (ngói, caps, finials, valley gutters, funnels) in its own group, so the poured BTCT roof (slabs, eave
   // slabs, cornices, flat roof) can be shown alone (owner: "ẩn mái ngói")
@@ -1326,8 +1367,8 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
     const beam=(l:Line,y0:number,y1:number,mat:THREE.Material)=>{
       const p=mapA(l,l.a0),q=mapA(l,l.a1),c=l.axis==='x'?colZ((l.a0+l.a1)/2,l.at):mx(l.at);
       if(l.axis==='x')sbox(p,c-C/2,q,c+C/2,y0,y1,mat);else sbox(c-C/2,p,c+C/2,q,y0,y1,mat);return q-p;};
-    const rec=(l:Line,porch:boolean)=>{const p=l.axis==='x'?mx(l.a0):mz(l.a0),q=l.axis==='x'?mx(l.a1):mz(l.a1),c=l.axis==='x'?colZ((l.a0+l.a1)/2,l.at):mx(l.at);
-      structure.beams.push(l.axis==='x'?{x0:p,z0:c,x1:q,z1:c,porch}:{x0:c,z0:p,x1:c,z1:q,porch});};
+    const rec=(l:Line,porch:boolean,tie=!l.noTie)=>{const p=l.axis==='x'?mx(l.a0):mz(l.a0),q=l.axis==='x'?mx(l.a1):mz(l.a1),c=l.axis==='x'?colZ((l.a0+l.a1)/2,l.at):mx(l.at);
+      structure.beams.push(l.axis==='x'?{x0:p,z0:c,x1:q,z1:c,porch,tie}:{x0:c,z0:p,x1:c,z1:q,porch,tie});};
     for(const l of lines){structure.groundBeam+=beam(l,Y.gb0,Y.gb1,SM.gb);if(!l.noTie)structure.tieBeam+=beam(l,Y.tie0,Y.tie1,SM.tie);rec(l,false);}
     for(const l of [{axis:'z',at:PORCH_COL,a0:PORCH_SZ,a1:PORCH_NZ},{axis:'x',at:PORCH_SZ,a0:PORCH_COL,a1:1.1},{axis:'x',at:PORCH_NZ,a0:PORCH_COL,a1:1.1},
       // short link (giằng nối, owner's choice): from the north porch beam to the thờ porch-corner column (THO_X+0.1, 5), ~400
@@ -1584,5 +1625,10 @@ export function buildHouse(world: THREE.Scene, map: PlanMap = new PlanMap(), lay
   }
   scene.updateMatrixWorld(true);
   const rb=new THREE.Box3().setFromObject(rackG),rc=rb.getCenter(new THREE.Vector3());
-  return { roofFrame, solids, floors, tiles, occluders, doors, wcDoors, windows, wardrobes, beds, seats, labels, clickables, roof: roofG, roofTiles: tileG, loft: loftG, rack: { group: rackG, armL, armR }, rackPos: [rc.x, rc.z], root, objects, mirrorZ, lights, tvScreen, structure, pipes: pipeG, walls: WALLS, switches };
+  // Japanese-style front garden (garden.ts): part of the site, so it goes in root (never mirrored) and its collision
+  // boxes are added after the mirror pass; its stone lanterns light with the outdoor wall-light group
+  {const gd=buildGarden({mx,mz,ground:GROUND,lamp:lights.rooms[OUT_WASH]});root.add(gd.group);solids.push(...gd.solids);floors.push(...gd.floors);}
+  // front gate (3.6 m, tiled roof) on the left, driveway and carport beside the porch steps (gate.ts): site, not mirrored
+  {const gc=buildGateCarport({mx,mz,ground:GROUND,front:ROAD_C+SITE.SETBACK,roadEdge:ROAD_C+SITE.ROAD_W/2,colors:{roof:map.color('roof'),column:map.color('column'),wall:map.color('wall')}});root.add(gc.group);solids.push(...gc.solids);}
+  return { roofFrame, solids, floors, tiles, occluders, doors, wcDoors, windows, wardrobes, beds, seats, labels, clickables, roof: roofG, roofTiles: tileG, loft: loftG, annex: { group: annexG, solid: annexSolid }, rack: { group: rackG, armL, armR }, rackPos: [rc.x, rc.z], root, objects, mirrorZ, lights, tvScreen, structure, pipes: pipeG, walls: WALLS, switches };
 }

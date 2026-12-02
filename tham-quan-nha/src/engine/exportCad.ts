@@ -615,6 +615,17 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
   const planCX = (DA.x0 + DA.x1) / 2 - 2, planCY = (DA.y0 + DA.y1) / 2 + 5;
   const P75 = planFn(planCX, planCY, (PXmin + PXmax) / 2, (PZmin + PZmax) / 2, K75);
   const hx0 = mx(THO_X), hx1 = mx(14), hz0 = mz(0), hz1 = mz(9);
+  /** The flat-roof notch for the tank on the 1:75 plans: outline, tank / solar footprints, its overall size and a pointer
+   *  to the 1:30 detail sheet KC-09B (all its dimensions are there). */
+  const tankDims = (s: Svg, P: PF, labels = true) => {
+    const rect = (x0: number, z0: number, x1: number, z1: number, st: St) => { const a = P(x0, z0), b = P(x1, z1); s.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), st); };
+    rect(FX, FZ, RM.X1, FZ1, { w: 0.45, dash: '2 0.8' });
+    rect(mx(TANK.x0), mz(TANK.z0), mx(TANK.x1), mz(TANK.z1), { w: 0.3 }); rect(mx(SOLAR.x0), mz(SOLAR.z0), mx(SOLAR.x1), mz(SOLAR.z1), { w: 0.2, dash: '1 0.5' });
+    const c = P((FX + RM.X1) / 2, (FZ + FZ1) / 2); if (!labels) return;
+    s.text([c[0], c[1] - 1.2], 'Ô MÁI BẰNG ĐẶT TÉC', 1.6, { a: 'middle', b: true, bg: true });
+    s.text([c[0], c[1] + 1.4], `${mm(RM.X1 - FX)} × ${mm(FZ1 - FZ)} · sàn +${E1.toFixed(3)} dày 120`, 1.3, { a: 'middle', bg: true });
+    s.text([c[0], c[1] + 3.4], 'chi tiết + kích thước: KC-09B', 1.2, { a: 'middle', bg: true });
+  };
   /** the outside dimension chains (3 rings each side) */
   const outerChains = (s: Svg, P: PF, rings: 1 | 2 | 3) => {
     const yS = P(0, PZmin)[1] + 6, yN = P(0, PZmax)[1] - 6, xE = P(PXmin, 0)[0] + 6, xW = P(PXmax, 0)[0] - 6;
@@ -724,6 +735,7 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
         const wt = P((FX + RM.X1) / 2, (FZ + mz(RA.WALK_Z1)) / 2 + 0.05); s.text(wt, 'LỐI ĐI LƯỚI THÉP 600', 1.2, { a: 'middle', bg: true }); } }
     for (const pc of roofPieces) { s.poly(pc.poly.map(q => P(q[0], q[1])), { w: 0, stroke: 'none', fill: '#fff' }); }
     for (const pc of roofPieces) for (const [a, b] of pc.edges) s.line(P(...a), P(...b), 0.35);
+    tankDims(s, P, false);
     // flat-roof notch labels on top of the roof, with leaders out past the west eave
     { const RA = ROOF_ACCESS, ox = RM.X1 + 0.5, tag = (x: number, z: number, zt: number, t: string) => { const a = P(x, z), b = P(ox, zt); s.line(a, b, 0.12); s.circle(a, 0.35, { w: 0.1, fill: '#000' }); s.text([b[0] - 1, b[1] + 0.5], t, 1.4, { a: 'end', bg: true }); };
       tag((FX + mx(SOLAR.tankX)) / 2, (FZ1 + mz(TANK.z1)) / 2, FZ1 + 0.9, 'MÁI BẰNG BTCT +' + E1.toFixed(3) + ', i = 1%');
@@ -1569,6 +1581,7 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
       const h = b.porch ? 0.3 : Math.max(0.3, Math.ceil(span * 1000 / 12 / 50) * 50 / 1000);
       return { ...b, id: `D${i + 1}`, alongX, a0, a1, at, len: a1 - a0, span, h, nsup: sup.length };
     });
+    const roofBeams = beams.filter(b => b.tie);
     const bar = (h: number, porch: boolean) => porch ? { d: 16, top: 2, bot: 2, st: 8, a: 150 } : h > 0.3 ? { d: 16, top: 2, bot: 3, st: 8, a: 150 } : { d: 14, top: 2, bot: 2, st: 6, a: 200 };
     const colsT = (t: string) => S2.cols.filter(c => c.ct === t);
     const colSpec: Record<string, { d: number; n: number; note: string }> = { C1: { d: 16, n: 4, note: '220×220 · 4Ø16' }, C2: { d: 18, n: 4, note: '220×220 · 4Ø18' }, C3: { d: 16, n: 4, note: '220×220 · 4Ø16 (lõi cột hiên)' } };
@@ -1701,6 +1714,100 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
       void t; north(s, [DA.x1 - 10, DA.y0 + 14]);
     });
 
+    // ---- KC-03B / KC-03C (owner's request): how the walls are built round each column so no column shows in a room.
+    // Every column is checked against the walls that touch it: a face that sticks out past the wall face is listed with
+    // the room it shows in, the amount, and how to hide it (plaster up to 30, otherwise a brick build-out / pilaster).
+    const wallRects = WALLS.map(ER).map(r => [Math.min(r[0], r[2]), Math.min(r[1], r[3]), Math.max(r[0], r[2]), Math.max(r[1], r[3])] as R4);
+    const roomRects = d.rooms.map(r => ({ name: r.title, rect: map.rect(r.base.rect) as R4 }));
+    const roomAtP = (x: number, z: number) => roomRects.find(o => x >= Math.min(o.rect[0], o.rect[2]) && x <= Math.max(o.rect[0], o.rect[2]) && z >= Math.min(o.rect[1], o.rect[3]) && z <= Math.max(o.rect[1], o.rect[3]))?.name ?? 'ngoài nhà';
+    type Face = { dir: '+x' | '-x' | '+z' | '-z'; out: number; wide: number; room: string };
+    /** Exposed parts of a column's four faces: sample points just outside each face; a sample not inside any wall is
+     *  exposed, its depth = distance from the column face back to the wall face behind it (or the whole column). */
+    const colFaces = (c: { x: number; z: number }): Face[] => {
+      const h = 0.11, n = 11, inside = (x: number, z: number) => wallRects.some(r => x > r[0] - 1e-4 && x < r[2] + 1e-4 && z > r[1] - 1e-4 && z < r[3] + 1e-4);
+      if (!wallRects.some(r => r[0] < c.x + h + 0.02 && r[2] > c.x - h - 0.02 && r[1] < c.z + h + 0.02 && r[3] > c.z - h - 0.02)) return [];
+      const faces: Face[] = [];
+      for (const dir of ['+x', '-x', '+z', '-z'] as const) {
+        const alongX = dir[1] === 'z', sg = dir[0] === '+' ? 1 : -1, f = (alongX ? c.z : c.x) + sg * h, c0 = f - sg * 2 * h;   // c0: the opposite face
+        const exp: { a: number; depth: number }[] = [];
+        for (let k2 = 0; k2 < n; k2++) { const a = (alongX ? c.x : c.z) - h + 0.012 + (2 * h - 0.024) * k2 / (n - 1), out = f + sg * 0.006;
+          const [px, pz] = alongX ? [a, out] : [out, a]; if (inside(px, pz)) continue;
+          // wall faces behind this point, within the column (between its opposite face and this face)
+          const backs = wallRects.filter(r => alongX ? (a > r[0] && a < r[2] && r[1] < Math.max(c0, f) && r[3] > Math.min(c0, f)) : (a > r[1] && a < r[3] && r[0] < Math.max(c0, f) && r[2] > Math.min(c0, f)))
+            .map(r => sg > 0 ? (alongX ? r[3] : r[2]) : (alongX ? r[1] : r[0]));
+          const wf = backs.length ? (sg > 0 ? Math.max(...backs) : Math.min(...backs)) : f - sg * 2 * h;
+          const depth = sg > 0 ? f - wf : wf - f; if (depth > 0.004) exp.push({ a, depth }); }
+        if (!exp.length) continue;
+        const am = exp[Math.floor(exp.length / 2)].a, [rx, rz] = alongX ? [am, f + sg * 0.05] : [f + sg * 0.05, am];
+        faces.push({ dir, out: Math.max(...exp.map(e => e.depth)), wide: Math.min(2 * h, exp.length / n * 2 * h + 0.012), room: roomAtP(rx, rz) }); }
+      return faces; };
+    const howTo = (f: Face) => f.out <= 0.03 ? `trát bù dày thêm ${mm(f.out)}–${mm(f.out + 0.01)}` : f.out <= 0.07 ? `xây ốp gạch thẻ / tăng lớp trát ${mm(f.out)} cả mặt tường` : `xây dày tường lên bằng mặt cột (thêm ${mm(f.out)}) hoặc trụ áp tường`;
+    const axName = (c: { x: number; z: number }) => { const ax = axX.reduce((a, b) => Math.abs(b.x - c.x) < Math.abs(a.x - c.x) ? b : a), az = axZ.reduce((a, b) => Math.abs(b.z - c.z) < Math.abs(a.z - c.z) ? b : a); return `${ax.id}-${az.id}`; };
+    const houseCols = S2.cols.filter(c => !c.porch);
+    add('KC-03B', 'CHI TIẾT XÂY TƯỜNG BAO CỘT (TỪNG CỘT)', '1:25', s => {
+      heading(s, [(DA.x0 + DA.x1) / 2, DA.y0 + 5], 'MẶT BẰNG CHI TIẾT TỪNG CỘT — CÁCH XÂY TƯỜNG ĐỂ KHÔNG LỘ CỘT');
+      const k = 40, Wd = 1.3, cols = 6, cw = (DA.x1 - DA.x0 - 4) / cols, ch = 62, gx = DA.x0 + 2, gy = DA.y0 + 12;
+      const rows: string[][] = [];
+      houseCols.forEach((c, i) => {
+        const px = gx + (i % cols) * cw, py = gy + Math.floor(i / cols) * ch, cx = px + cw / 2, cy = py + 30;
+        const L = (x: number, z: number): Pt => [cx - (x - c.x) * k, cy - (z - c.z) * k];   // same orientation as the plans
+        s.rect(px + 1, py, cw - 2, ch - 3, { w: 0.15 });
+        for (const r of wallRects) { const x0 = Math.max(r[0], c.x - Wd / 2), x1 = Math.min(r[2], c.x + Wd / 2), z0 = Math.max(r[1], c.z - Wd / 2), z1 = Math.min(r[3], c.z + Wd / 2); if (x1 <= x0 || z1 <= z0) continue;
+          const a = L(x0, z0), b = L(x1, z1); s.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), { w: 0.3, fill: 'url(#hw)' }); }
+        const faces = colFaces(c);
+        // build-out (dashed) on every exposed face, so the room face is flush with the column
+        for (const f of faces) { const h = 0.11, e = f.out; const [x0, z0, x1, z1] = f.dir === '+x' ? [c.x + h - e, c.z - Wd / 2, c.x + h, c.z + Wd / 2] : f.dir === '-x' ? [c.x - h, c.z - Wd / 2, c.x - h + e, c.z + Wd / 2] : f.dir === '+z' ? [c.x - Wd / 2, c.z + h - e, c.x + Wd / 2, c.z + h] : [c.x - Wd / 2, c.z - h, c.x + Wd / 2, c.z - h + e];
+          const a = L(x0, z0), b = L(x1, z1); s.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), { w: 0.2, dash: '0.8 0.5' }); }
+        const a = L(c.x - 0.11, c.z - 0.11), b = L(c.x + 0.11, c.z + 0.11); s.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), { w: 0.4, fill: 'url(#hc)' });
+        for (const f of faces) { const h = 0.11; if (f.dir === '+x' || f.dir === '-x') { const xf = f.dir === '+x' ? c.x + h : c.x - h, xw = f.dir === '+x' ? xf - f.out : xf + f.out; dim(s, L(xw, c.z + h), L(xf, c.z + h), L(c.x, c.z + h + 0.18)[1], mm(f.out), { sz: 1.3 }); }
+          else { const zf = f.dir === '+z' ? c.z + h : c.z - h, zw = f.dir === '+z' ? zf - f.out : zf + f.out; dim(s, L(c.x + h, zw), L(c.x + h, zf), L(c.x + h + 0.18, c.z)[0], mm(f.out), { sz: 1.3 }); } }
+        dim(s, L(c.x - 0.11, c.z - 0.11), L(c.x + 0.11, c.z - 0.11), L(c.x, c.z - 0.11 - 0.2)[1], '220', { sz: 1.2 });
+        s.text([px + 2.5, py + 4], `Cột ${axName(c)} (${c.ct})`, 1.7, { b: true });
+        s.text([px + 2.5, py + ch - 9], faces.length ? faces.map(f => `lồi ${mm(f.out)}${f.wide < 0.2 ? ` (rộng ${mm(f.wide)})` : ''} vào ${f.room}`).join('; ').slice(0, 70) : 'gọn trong tường, không lộ', 1.3);
+        s.text([px + 2.5, py + ch - 5.5], faces.length ? howTo(faces.reduce((p2, q2) => q2.out > p2.out ? q2 : p2)).slice(0, 62) : '—', 1.25, { i: true });
+        rows.push([`${axName(c)}`, c.ct, faces.length ? faces.map(f => `${f.room}: lồi ${mm(f.out)}${f.wide < 0.2 ? `, rộng ${mm(f.wide)}` : ''}`).join(' · ') : 'không lộ', faces.length ? howTo(faces.reduce((p2, q2) => q2.out > p2.out ? q2 : p2)) : '—']);
+      });
+      const ty = gy + Math.ceil(houseCols.length / cols) * ch + 2;
+      table(s, DA.x0 + 2, ty, [{ t: 'CỘT', w: 14, a: 'middle' }, { t: 'LOẠI', w: 12, a: 'middle' }, { t: 'MẶT LỘ (PHÒNG: MM)', w: 80 }, { t: 'CÁCH XỬ LÝ', w: 110 }], rows, 3.6, 1.35);
+      notesBox(s, DA.x0 + 225, ty, ['- Nét gạch chéo: tường xây; ô bê tông: cột 220×220.', '- Nét đứt: phần xây ốp / trát thêm để mặt tường bằng mặt cột.', '- Mặt lộ tính theo tường hiện tại; ≤ 30 trát bù, > 30 xây ốp gạch.', '- Liên kết tường – cột, mặt cắt: xem KC-03C.']);
+    });
+    add('KC-03C', 'CHI TIẾT LIÊN KẾT TƯỜNG - CỘT, MẶT CẮT', '1:10 / 1:20', s => {
+      heading(s, [(DA.x0 + DA.x1) / 2, DA.y0 + 5], 'CHI TIẾT XÂY TƯỜNG BAO CỘT KHÔNG LỘ CỘT');
+      const k = 100;   // 1:10
+      const plan = (ox: number, oy: number, wallT: number, flush: boolean, title: string, lines: string[]) => {
+        const C = 0.22, cx = ox, cy = oy, X = (x: number) => cx + x * k, Y = (z: number) => cy + z * k;
+        const wz0 = flush ? -C / 2 : -wallT / 2, wz1 = flush ? -C / 2 + wallT : wallT / 2;
+        s.rect(X(-0.6), Y(wz0), (0.6 - C / 2) * k, (wz1 - wz0) * k, { w: 0.35, fill: 'url(#hw)' }); s.rect(X(C / 2), Y(wz0), (0.6 - C / 2) * k, (wz1 - wz0) * k, { w: 0.35, fill: 'url(#hw)' });
+        s.rect(X(-C / 2), Y(-C / 2), C * k, C * k, { w: 0.5, fill: 'url(#hc)' });
+        for (const [x, z] of [[-0.075, -0.075], [0.075, -0.075], [-0.075, 0.075], [0.075, 0.075]]) s.circle([X(x), Y(z)], 0.8, { w: 0.1, fill: '#000' });
+        const pl = 0.015, top = Math.min(-C / 2, wz0) - pl, bot = Math.max(C / 2, wz1) + pl;
+        // plaster: on the wall faces, carried over the column; the build-out on the side the column stands proud
+        s.line([X(-0.6), Y(top)], [X(0.6), Y(top)], 0.3); s.line([X(-0.6), Y(bot)], [X(0.6), Y(bot)], 0.3);
+        if (bot - pl > wz1 + 0.001) { s.rect(X(-0.6), Y(wz1), 1.2 * k, (bot - pl - wz1) * k, { w: 0.2, dash: '1 0.5' }); s.text([X(0.36), Y((wz1 + bot) / 2) + 0.6], 'xây ốp', 1.4, { a: 'middle', bg: true }); }
+        if (top + pl < wz0 - 0.001) { s.rect(X(-0.6), Y(top + pl), 1.2 * k, (wz0 - top - pl) * k, { w: 0.2, dash: '1 0.5' }); }
+        for (const sx of [-1, 1]) s.line([X(sx * 0.11), Y((wz0 + wz1) / 2)], [X(sx * 0.6), Y((wz0 + wz1) / 2)], 0.25, '2 0.6');   // Ø6 ties into the wall
+        s.line([X(-0.25), Y(top - 0.006)], [X(0.25), Y(top - 0.006)], 0.2, '0.4 0.4'); s.line([X(-0.25), Y(bot + 0.006)], [X(0.25), Y(bot + 0.006)], 0.2, '0.4 0.4');
+        dim(s, [X(-C / 2), Y(top)], [X(C / 2), Y(top)], Y(top) - 6, '220', { sz: 1.5 }); dim(s, [X(0.6), Y(wz0)], [X(0.6), Y(wz1)], X(0.6) + 6, mm(wallT), { sz: 1.5 });
+        dim(s, [X(-0.6), Y(top)], [X(-0.6), Y(bot)], X(-0.6) - 6, mm(bot - top), { sz: 1.5 });
+        s.text([X(0), Y(top) - 13], title, 2.0, { a: 'middle', b: true });
+        lines.forEach((t, i) => s.text([X(-0.6), Y(bot) + 7 + i * 3.2], t, 1.5));
+      };
+      plan(DA.x0 + 70, DA.y0 + 55, 0.2, false, 'A. TƯỜNG BAO 200 + CỘT 220 (TL 1:10)', ['- Cột lồi 10 mỗi bên: trát 15 qua cả cột, mặt phẳng.', '- Râu thép Ø6 L600 chờ trong cột, a500 theo chiều cao (4 hàng gạch).', '- Lưới thép mạ kẽm rộng 200 tại mạch cột – tường trước khi trát.']);
+      plan(DA.x0 + 70, DA.y0 + 155, 0.1, true, 'B. TƯỜNG NGĂN 100, MỘT MẶT BẰNG CỘT (TL 1:10)', ['- Tường 100 xây bằng mặt cột phía hành lang / phòng khách.', '- Phía phòng ngủ cột lồi 120: xây ốp gạch thẻ 110 suốt mặt tường', '  (tường thành 220, mặt phẳng) hoặc làm trụ áp tường, sơn cùng màu.', '- Râu thép Ø6 a500, lưới thép chống nứt tại mạch.']);
+      // C. vertical section through a column and its wall (1:20)
+      const k2 = 50, ox = DA.x0 + 215, base = DA.y0 + 235, Yv = (y: number) => base - (y + 0.7) * k2 * 0.45, Xh = (x: number) => ox + x * k2;
+      s.text([Xh(0.5), DA.y0 + 22], 'C. MẶT CẮT ĐỨNG QUA CỘT VÀ TƯỜNG (TL 1:20, CHIỀU CAO RÚT GỌN)', 2.0, { a: 'middle', b: true });
+      s.rect(Xh(-0.2), Yv(-0.3), 1.4 * k2, (0.4) * k2 * 0.45, { w: 0.4, fill: 'url(#hc)' }); s.text([Xh(0.5), Yv(-0.5)], 'dầm móng 220×400', 1.5, { a: 'middle', bg: true });
+      s.rect(Xh(0), Yv(E1), 0.22 * k2, (E1 + 0.3) * k2 * 0.45, { w: 0.45, fill: 'url(#hc)' });
+      s.rect(Xh(0.22), Yv(E1 - 0.3), 0.98 * k2, (E1 - 0.3 + 0.3) * k2 * 0.45, { w: 0.35, fill: 'url(#hw)' });
+      s.rect(Xh(-0.2), Yv(E1), 1.4 * k2, 0.3 * k2 * 0.45, { w: 0.4, fill: 'url(#hc)' }); s.text([Xh(0.7), Yv(E1 - 0.15) + 0.6], 'dầm giằng mái', 1.5, { a: 'middle', bg: true });
+      for (let y = 0.5; y < E1 - 0.3; y += 0.5) s.line([Xh(0.11), Yv(y)], [Xh(0.82), Yv(y)], 0.3, '2 0.6');
+      s.text([Xh(0.85), Yv(2.0)], 'râu thép Ø6 L600 a500', 1.5);
+      s.line([Xh(-0.02), Yv(-0.3)], [Xh(-0.02), Yv(E1 - 0.3)], 0.2); s.text([Xh(-0.05), Yv(1.4)], 'trát 15 + lưới', 1.4, { a: 'end' });
+      for (const v of [-0.3, 0, E1 - 0.3, E1]) level(s, [Xh(1.25), Yv(v)], v, 1);
+      notesBox(s, DA.x0 + 175, DA.y1 - 40, ['- Xây tường sau khi đổ cột, chờ râu thép Ø6 L600 a500 trong cột (hoặc khoan cấy keo).', '- Mạch tiếp giáp cột – tường: lưới thép mạ kẽm rộng 200, trát 2 lớp, không để nứt dọc.', '- Mọi mặt cột lồi khỏi tường được xây ốp / trát bù để mặt tường phẳng: xem bảng KC-03B.', '- Tường dưới dầm giằng: xây chèn chặt mạch trên cùng (gạch nghiêng) sau 3 ngày.']);
+    });
+
     // ---- KC-04 column details + KC-05 column steel schedule
     const colTop = E1, colBot = RB.top - RB.rib + 0.06, porTop = PC;
     add('KC-04', 'CHI TIẾT CỘT C1, C2, C3', '1:50 / 1:10', s => {
@@ -1796,10 +1903,78 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
     });
     add('KC-09', `MẶT BẰNG KẾT CẤU DẦM MÁI (+${E1.toFixed(3)})`, '1:75', s => {
       base(s);
-      for (const b of beams) beamBand(s, b, 0.22, `${b.porch ? 'DH' : ''}${b.id} (220×${mm(b.h)})`);
-      colMarks(s, true); axesPlan(s, P, 26, 26); outerChains(s, P, 2);
+      // only the lines that carry a roof tie beam: the corridor / PN3 wall (z 4), the Lavabo / WC wall (z 6.1) and the
+      // WC1 / WC2 partition (x 12.51) have a ground beam only (owner's choice), shown dashed for reference
+      for (const b of beams.filter(b => !b.tie)) { s.line(P(b.x0, b.z0), P(b.x1, b.z1), 0.18, '1.2 1'); const m = P((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2); s.text([m[0] + 1, m[1] - 1], 'không giằng mái', 1.3, { bg: true, rot: b.alongX ? 0 : -90 }); }
+      for (const b of roofBeams) beamBand(s, b, 0.22, `${b.porch ? b.id.replace('D', 'DH') : b.id} (220×${mm(b.h)})`);
+      // span dimensions along every tie beam, between its supports (columns) and ends
+      for (const b of roofBeams) { const sup = S2.cols.filter(c => near(b.alongX ? c.z : c.x, b.at) && (b.alongX ? c.x : c.z) >= b.a0 - 0.2 && (b.alongX ? c.x : c.z) <= b.a1 + 0.2).map(c => b.alongX ? c.x : c.z);
+        const stops = [b.a0, ...sup, b.a1].sort((p, q) => p - q).filter((v, k, arr) => k === 0 || v - arr[k - 1] > 0.06), off = 0.42;   // merge a beam end with the column right at it
+        if (b.alongX) chain(s, stops.map(v => P(v, b.at)), stops, P(b.a0, b.at + off)[1], true, 1.45); else chain(s, stops.map(v => P(b.at, v)), stops, P(b.at + off, b.a0)[0], false, 1.45); }
+      colMarks(s, true); axesPlan(s, P, 26, 26); outerChains(s, P, 2); tankDims(s, P);
       heading(s, [(DA.x0 + DA.x1) / 2, DA.y0 + 4], 'MẶT BẰNG KẾT CẤU DẦM MÁI');
-      notesBox(s, DA.x0 + 2, DA.y1 - 30, [`- Mặt dầm giằng = mặt sàn mái +${E1.toFixed(3)}; dầm hiên DH mặt +${E3.toFixed(3)}, đáy +${PC.toFixed(3)}.`, '- Chiều cao dầm sơ bộ h = nhịp lớn nhất / 12 (≥ 300), bề rộng 220 bằng tường.', '- Dầm dưới mái bằng + téc 1500 L (góc WC): kỹ sư kết cấu kiểm tra lại.', '- Chi tiết tiết diện KC-10, thống kê thép KC-11.']);
+      notesBox(s, DA.x0 + 2, DA.y1 - 30, [`- Mặt dầm giằng = mặt sàn mái +${E1.toFixed(3)}; dầm hiên DH mặt +${E3.toFixed(3)}, đáy +${PC.toFixed(3)}.`, '- Chiều cao dầm sơ bộ h = nhịp lớn nhất / 12 (≥ 300), bề rộng 220 bằng tường.', '- Nét đứt mảnh: tuyến chỉ có dầm móng, không có giằng mái (tường PN3 / hành lang, tường Lavabo / WC, vách WC1 / WC2).', '- Ô mái bằng đặt téc 1500 L (giữa mái hồi Tây, trên hành lang): kỹ sư kết cấu kiểm tra sàn + dầm đỡ.', '- Kích thước nhịp ghi dọc từng dầm, từ tim cột / đầu dầm (mm).', '- Chi tiết tiết diện KC-10, thống kê thép KC-11.']);
+      north(s, [DA.x1 - 10, DA.y0 + 14]);
+    });
+    // ---- KC-09B: the flat-roof notch for the tank at 1:30 (owner's request: its dimensions), plan + section A-A
+    add('KC-09B', 'CHI TIẾT Ô MÁI BẰNG ĐẶT TÉC NƯỚC', '1:40', s => {
+      const k = 1000 / 40, RA = ROOF_ACCESS, X1 = RM.X1, ox = DA.x0 + 28, oy = DA.y0 + 34;
+      const PX = (x: number) => ox + (X1 + 0.9 - x) * k, PY = (z: number) => oy + (FZ1 + 0.2 - z) * k, Q = (x: number, z: number): Pt => [PX(x), PY(z)];
+      const R = (x0: number, z0: number, x1: number, z1: number, st: St) => { const a = Q(x0, z0), b = Q(x1, z1); s.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), st); };
+      const tx = mx(TANK.x), tz0 = mz(TANK.z0), tz1 = mz(TANK.z1), tzc = (tz0 + tz1) / 2, sx0 = mx(SOLAR.x0), sx1 = mx(SOLAR.x1), sz0 = mz(SOLAR.z0), sz1 = mz(SOLAR.z1), stx = mx(SOLAR.tankX);
+      const lz0 = mz(RA.LADDER[0]), lz1 = mz(RA.LADDER[1]), wz1 = mz(RA.WALK_Z1), hx0 = mx(RA.HATCH[0]), hx1b = mx(RA.HATCH[1]);
+      // ---- plan
+      s.text([ox, DA.y0 + 8], 'MẶT BẰNG Ô MÁI BẰNG (TL 1:40)', 2.4, { b: true });
+      R(FX, FZ, X1, FZ1, { w: 0.45, fill: '#fff' });
+      R(X1 - 0.1, FZ, X1, lz0 - 0.03, { w: 0.3, fill: 'url(#hw)' }); R(X1 - 0.1, lz1 + 0.03, X1, FZ1, { w: 0.3, fill: 'url(#hw)' });
+      R(FX, FZ, X1 - 0.1, FZ + 0.1, { w: 0.3, fill: 'url(#hw)' }); R(FX, FZ1 - 0.1, X1 - 0.1, FZ1, { w: 0.3, fill: 'url(#hw)' });
+      s.line(Q(FX, FZ), Q(FX, FZ1), 0.8);                                                                     // gable wall (cut face of the roof)
+      s.line(Q(hx1, FZ - 0.3), Q(hx1, FZ1 + 0.3), 0.2, '2 1'); s.text([PX(hx1) + 0.8, PY(FZ1 + 0.25)], 'mặt tường hồi Tây', 1.4);
+      R(FX + 0.02, FZ + 0.1, X1 - 0.1, wz1, { w: 0.2, dash: '1 0.6' }); s.text([PX((FX + X1) / 2), PY((FZ + 0.1 + wz1) / 2) + 0.6], 'LỐI ĐI LƯỚI THÉP', 1.5, { a: 'middle', bg: true });
+      R(mx(TANK.x0), tz0, mx(TANK.x1), tz1, { w: 0.4 }); s.line(Q(tx, tz0), Q(tx, tz1), 0.12, '3 1 0.6 1');
+      for (const dx of [-0.55, 0.55]) for (const dz of [-0.8, 0.8]) R(tx + dx - 0.03, tzc + dz - 0.03, tx + dx + 0.03, tzc + dz + 0.03, { w: 0.2, fill: '#000' });
+      s.text([PX(tx), PY(tzc) - 1], 'TÉC INOX 1500 L', 1.6, { a: 'middle', b: true, bg: true }); s.text([PX(tx), PY(tzc) + 2], 'Φ1140 × L1750', 1.4, { a: 'middle', bg: true });
+      R(sx0, sz0, sx1, sz1, { w: 0.3, dash: '1.5 0.6' }); s.line(Q(stx, sz0), Q(stx, sz1), 0.4);
+      for (let i = 1; i < 10; i++) { const z = sz0 + (sz1 - sz0) * i / 10; s.line(Q(stx + 0.15, z), Q(sx1, z), 0.1); }
+      s.text([PX((stx + sx1) / 2), PY((sz0 + sz1) / 2)], 'BÌNH NLMT', 1.5, { a: 'middle', b: true, bg: true });
+      s.circle(Q(mx(ROOF_DRAIN.x), mz(ROOF_DRAIN.z)), 0.08 * k, { w: 0.3, fill: '#fff' }); s.text([PX(mx(ROOF_DRAIN.x)) - 2.5, PY(mz(ROOF_DRAIN.z)) - 2.5], 'phễu thu Ø90', 1.3, { bg: true });
+      s.line(Q(hx0, FZ), Q(hx1b, FZ), 1.0); s.text([PX((hx0 + hx1b) / 2), PY(FZ) + 4], `cửa thăm mái ${mm(hx1b - hx0)}×${mm(RA.HATCH_TOP)}`, 1.4, { a: 'middle', bg: true });
+      R(mx(14) + 0.75, lz0, mx(14) + 0.81, lz1, { w: 0.3, fill: '#000' }); s.text([PX(mx(14) + 0.85) - 1, PY((lz0 + lz1) / 2) + 0.5], 'thang', 1.4, { a: 'end' });
+      // chains: along x above (equipment) and below (hatch), along z on the east side (walkway, tank, solar) and west (ladder)
+      const xa = [FX, mx(TANK.x0), mx(TANK.x1), sx0, stx, sx1, hx1, X1];
+      chain(s, xa.map(x => Q(x, FZ1)), xa, PY(FZ1) - 7, true, 1.6);
+      dim(s, Q(FX, FZ1), Q(X1, FZ1), PY(FZ1) - 13, `${mm(X1 - FX)}`, { sz: 1.7 });
+      const xb = [FX, hx0, hx1b, hx1, X1]; chain(s, xb.map(x => Q(x, FZ)), xb, PY(FZ) + 9, true, 1.6);
+      const za = [FZ, FZ + 0.1, wz1, sz0, tz0, tz1, sz1, FZ1 - 0.1, FZ1]; chain(s, za.map(z => Q(FX, z)), za, PX(FX) + 8, false, 1.5);
+      dim(s, Q(FX, FZ), Q(FX, FZ1), PX(FX) + 15, `${mm(FZ1 - FZ)}`, { sz: 1.7 });
+      const zb = [FZ, lz0, lz1, FZ1]; chain(s, zb.map(z => Q(X1, z)), zb, PX(X1) - 9, false, 1.6);
+      // setting-out from the house: facade (z 0) and the gable wall face (x 14)
+      // ---- section A-A along x through the tank centre
+      const ox2 = DA.x0 + 205, SXc = (x: number) => ox2 + (X1 + 0.9 - x) * k, sy0 = DA.y0 + 34 + 2.95 * k, SY = (y: number) => sy0 - (y - E1) * k, H = (x: number) => E1 + Math.max(0, Math.min(RM.X1 - x, (RM.Z1 - RM.Z0) / 2)) * RM.t;
+      s.text([ox2, DA.y0 + 8], 'MẶT CẮT A-A (DỌC NHÀ, QUA TÂM TÉC) (TL 1:40)', 2.4, { b: true });
+      s.rect(SXc(X1), SY(E1), (X1 - FX + 0.6) * k, 0.12 * k, { w: 0.4, fill: 'url(#hc)' });
+      s.rect(SXc(X1), SY(E1 + 0.3), 0.1 * k, 0.3 * k, { w: 0.4, fill: 'url(#hw)' });
+      s.rect(SXc(FX), SY(H(FX)), 0.1 * k, (H(FX) - E1) * k, { w: 0.4, fill: 'url(#hw)' });
+      s.line([SXc(FX), SY(H(FX))], [SXc(FX - 0.6), SY(H(FX - 0.6))], 0.5); s.text([SXc(FX - 0.3) - 1, SY(H(FX - 0.3)) - 2], 'mái ngói', 1.4, { a: 'end' });
+      s.line([SXc(hx1), SY(E1 - 0.12)], [SXc(hx1), SY(E1 - 0.5)], 0.4); s.line([SXc(hx1 - 0.2), SY(E1 - 0.12)], [SXc(hx1 - 0.2), SY(E1 - 0.5)], 0.4); s.text([SXc(hx1 - 0.1), SY(E1 - 0.5) + 3], 'tường hồi', 1.3, { a: 'middle' });
+      const TB = TANK.bottom, r = 0.57;
+      for (const dx of [-0.55, 0.55]) s.line([SXc(tx + dx), SY(E1)], [SXc(tx + dx), SY(TB)], 0.5);
+      s.line([SXc(tx - 0.58), SY(TB)], [SXc(tx + 0.58), SY(TB)], 0.6); s.line([SXc(tx - 0.55), SY(E1 + 0.52)], [SXc(tx + 0.55), SY(E1 + 0.52)], 0.3);
+      s.circle([SXc(tx), SY(TB + r)], r * k, { w: 0.45, fill: '#fff' }); s.text([SXc(tx), SY(TB + r) + 0.6], 'TÉC Φ1140', 1.5, { a: 'middle', b: true });
+      const sy = SOLAR.tankY, fy = E1 + 0.35;
+      s.circle([SXc(stx), SY(sy)], 0.235 * k, { w: 0.4, fill: '#fff' }); s.line([SXc(stx + 0.12), SY(sy - 0.12)], [SXc(mx(SOLAR.footX)), SY(fy)], 0.8);
+      s.line([SXc(stx), SY(E1)], [SXc(stx), SY(sy - 0.2)], 0.3); s.line([SXc(mx(SOLAR.footX)), SY(E1)], [SXc(mx(SOLAR.footX)), SY(fy)], 0.3); s.text([SXc((stx + mx(SOLAR.footX)) / 2), SY((sy + fy) / 2) - 2], 'ống chân không', 1.3, { a: 'middle' });
+      for (const [v, note] of [[E1, 'mặt sàn mái bằng'], [E1 + 0.3, 'đỉnh tường chắn'], [TB, 'đáy téc'], [TB + 2 * r, 'đỉnh téc'], [sy, 'trục bình NLMT'], [H(FX), 'tường hồi chỗ cắt mái']] as [number, string][])
+        level(s, [SXc(X1) - 4, SY(v)], v, -1, note);
+      chain(s, [E1, E1 + 0.3, TB, TB + 2 * r].map(v => [SXc(X1) - 5, SY(v)] as Pt), [E1, E1 + 0.3, TB, TB + 2 * r], SXc(X1) - 42, false, 1.5);
+      chain(s, [X1, tx + 0.55, tx - 0.55, FX].map(x => [SXc(x), SY(E1 - 0.12)] as Pt), [X1, tx + 0.55, tx - 0.55, FX], SY(E1 - 0.12) + 8, true, 1.5);
+      notesBox(s, DA.x0 + 2, DA.y0 + 178, [
+        `- Ô mái bằng khoét giữa mái hồi Tây, trên cửa hành lang; mép Nam cách mặt tiền ${mm(FZ - mz(0))}.`, `- Kích thước ${mm(X1 - FX)} × ${mm(FZ1 - FZ)} (tới mép ngói); sàn BTCT dày 120,`, `  mặt +${E1.toFixed(3)}, đánh dốc 1 % về phễu thu Ø90.`,
+        '- Tường chắn mái 100 cao 300 ba phía, để trống chỗ thang lên;', '  tường hồi bịt mặt cắt của mái ngói.',
+        '- Téc inox 1500 L nằm ngang Φ1140 × L1750 trên chân thép', `  1100 × 1600; đáy téc +${TB.toFixed(3)} (cao ${mm(TB - E1)} trên mặt sàn).`,
+        `- Bình NLMT ~180 L quay hướng Tây: bình chứa Φ470 dài ${mm(sz1 - sz0)},`, `  trục +${sy.toFixed(3)}; ống chân không vươn ${mm(mx(SOLAR.footX) - stx)} về phía Tây.`,
+        `- Lối đi lưới thép rộng ${mm(wz1 - FZ - 0.1)} dọc phía Nam; cửa thăm mái`, `  ${mm(hx1b - hx0)} × ${mm(RA.HATCH_TOP)} trên tường hồi; thang thép ngoài mép mái.`,
+        '- Téc đầy ≈ 1.7 tấn trên sàn phía trên hành lang: kỹ sư kết cấu', '  kiểm tra sàn và dầm đỡ chân téc.'], 'GHI CHÚ:');
       north(s, [DA.x1 - 10, DA.y0 + 14]);
     });
     add('KC-10', 'CHI TIẾT DẦM', '1:10 / 1:30', s => {
@@ -1818,15 +1993,15 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
       s.text([X(L / 2), Y(0.9) - 4], 'BỐ TRÍ ĐAI DẦM ĐIỂN HÌNH (L/4 - L/2 - L/4), THÉP NEO VÀO CỘT ≥ 30d', 2.2, { a: 'middle', b: true });
       s.text([X(L) + 14, Y(0.15)], 'nhịp dầm L (ghi theo từng dầm KC-11)', 1.7);
     });
-    const beamGroups = (ground: boolean) => beams.map((b, i) => { const sp = ground ? { d: 16, top: 2, bot: 2, st: 8, a: 150 } : bar(b.h, b.porch), h = ground ? 0.4 : b.h, Lb = Math.round((b.len + 0.6) * 1000), ns = Math.ceil(b.len / 2 / 0.1) + Math.ceil(b.len / 2 / (sp.a / 1000)) + 1, Ls = Math.round((2 * (0.17 + h - 0.05) + 0.16) * 1000);
-      return { name: `${ground ? 'DM' + (i + 1) : (b.porch ? 'DH' : '') + b.id} L=${b.len.toFixed(2)}`, bars: [{ no: '1', shape: `thẳng, neo 2×300`, d: sp.d, L: Lb, n1: sp.top, n: sp.top }, { no: '2', shape: `thẳng, neo 2×300`, d: sp.d, L: Lb, n1: sp.bot, n: sp.bot }, { no: '3', shape: `□ 170×${mm(h - 0.05)} + móc`, d: sp.st, L: Ls, n1: ns, n: ns }] }; });
+    const beamGroups = (ground: boolean) => (ground ? beams : roofBeams).map((b, i) => { const sp = ground ? { d: 16, top: 2, bot: 2, st: 8, a: 150 } : bar(b.h, b.porch), h = ground ? 0.4 : b.h, Lb = Math.round((b.len + 0.6) * 1000), ns = Math.ceil(b.len / 2 / 0.1) + Math.ceil(b.len / 2 / (sp.a / 1000)) + 1, Ls = Math.round((2 * (0.17 + h - 0.05) + 0.16) * 1000);
+      return { name: `${ground ? 'DM' + (i + 1) : (b.porch ? b.id.replace('D', 'DH') : b.id)} L=${b.len.toFixed(2)}`, bars: [{ no: '1', shape: `thẳng, neo 2×300`, d: sp.d, L: Lb, n1: sp.top, n: sp.top }, { no: '2', shape: `thẳng, neo 2×300`, d: sp.d, L: Lb, n1: sp.bot, n: sp.bot }, { no: '3', shape: `□ 170×${mm(h - 0.05)} + móc`, d: sp.st, L: Ls, n1: ns, n: ns }] }; });
     add('KC-11', 'THỐNG KÊ CỐT THÉP DẦM', '—', s => {
       heading(s, [(DA.x0 + DA.x1) / 2, DA.y0 + 6], 'BẢNG THỐNG KÊ CỐT THÉP DẦM MÁI, DẦM HIÊN');
       const gr = beamGroups(false), half = Math.ceil(gr.length / 2);
       const r1 = sched(s, DA.x0 + 2, DA.y0 + 14, gr.slice(0, half), 3.4, 161), r2 = sched(s, DA.x0 + 166, DA.y0 + 14, gr.slice(half), 3.4, 161);
       void r1; void r2;
       const tot = gr.reduce((a, g) => a + g.bars.reduce((b, x) => b + x.L / 1000 * x.n * kgm(x.d), 0), 0), totG = beamGroups(true).reduce((a, g) => a + g.bars.reduce((b, x) => b + x.L / 1000 * x.n * kgm(x.d), 0), 0);
-      const vol = beams.reduce((a, b) => a + b.len * 0.22 * (b.h - 0.1), 0), volG = beams.reduce((a, b) => a + b.len * 0.22 * 0.4, 0);
+      const vol = roofBeams.reduce((a, b) => a + b.len * 0.22 * (b.h - 0.1), 0), volG = beams.reduce((a, b) => a + b.len * 0.22 * 0.4, 0);
       table(s, DA.x0 + 2, DA.y1 - 28, [{ t: 'TỔNG HỢP', w: 90 }, { t: 'THÉP (kg)', w: 30, a: 'end' }, { t: 'BÊ TÔNG (m³)', w: 30, a: 'end' }], [['Dầm mái + dầm hiên (bê tông trừ phần sàn 100)', tot.toFixed(1), vol.toFixed(2)], ['Dầm móng DM 220×400 (cùng tuyến)', totG.toFixed(1), volG.toFixed(2)], ['Cộng (+2 % hao hụt thép)', ((tot + totG) * 1.02).toFixed(1), (vol + volG).toFixed(2)]], 4.5, 1.6);
     });
 
@@ -1850,7 +2025,7 @@ export function buildCadSheets(game: Game, part: 'all' | 'kt' | 'kc' | 'dn' = 'a
           const t1 = P(q.r[2] - 0.6, zm - 0.6), t2 = P(xm + 0.6, q.r[3] - 0.6); s.text([t1[0], t1[1] - 0.8], 'Ø8a150', 1.4, { bg: true }); s.text([t2[0] + 0.8, t2[1]], 'Ø8a150', 1.4, { rot: -90, bg: true });
         }
       }
-      colMarks(s, false); axesPlan(s, P, 26, 26); outerChains(s, P, 2);
+      colMarks(s, false); axesPlan(s, P, 26, 26); outerChains(s, P, 2); tankDims(s, P);
       heading(s, [(DA.x0 + DA.x1) / 2, DA.y0 + 4], 'MẶT BẰNG KẾT CẤU SÀN MÁI, SÀN WC');
       notesBox(s, DA.x0 + 2, DA.y1 - 32, ['- Sàn mái BTCT dày 100, thép 2 lớp Ø8a150 hai phương; thép mũ Ø10a150 dài 1200 qua các dầm.', '- Mái đua (gạch chéo thưa): BTCT 100 vươn 540 + phào 60, thép trên Ø10a150 neo vào sàn ≥ 600, thép phân bố Ø8a200.', `- Mái bằng góc WC dày 120 (đặt téc), sàn WC +${WC_CEIL.toFixed(3)} dày 100 (gác để đồ).`, '- Đổ liền khối với dầm giằng; chừa ô thoát nước mưa tại đầu ống Ø90.']);
       north(s, [DA.x1 - 10, DA.y0 + 14]);
